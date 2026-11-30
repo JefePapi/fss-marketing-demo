@@ -444,6 +444,21 @@ initial design measured 219,528 of 220,000 bytes. Checklist totals are
 21 PASS, 0 FAIL and 2 N/A. Ready for Tester review. The relay runbook is
 in the Marketing workspace at `briefs/golive-runbook.md`.
 
+**PR #5, round 1 of 3 opened (30 Nov).** At `fdae7c2`, the public flag can
+be turned off, but browser tests assume it is on. Production Pages still
+matches main `9590b32` and the Worker reports v4. Cover both switch states,
+verify that ignoring the switch fails, and correct the pre-merge runbook and
+rollout documentation.
+
+**Round 1 close-out.** The Pages text POST matches the main fixture in
+both switch states. Off hides the button and requests neither markup module.
+The changed spec passed 162/162 with the switch on and 162/162 with it off.
+Removing the switch check failed four tests on each of the three projects.
+Unit and relay passed 77 and 76 tests, matching main. Full browser parity
+passed 508 vs 445 with the same five skips and no failing names. The checklist
+records 21 PASS, 0 FAIL and 2 N/A. Ready for Tester re-review. The runbook
+gates merge on Worker v6 and the live smoke checks.
+
 ## 19. Relay image submission and CPU — verified offline, live gate open
 
 From main `9590b32`. Reproduce the failed v6 image gate offline, retain

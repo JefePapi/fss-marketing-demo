@@ -70,15 +70,19 @@ page session.
 
 ### Preview the screenshot editor locally
 
-The editor is off by default while screenshot storage is pending. From the
-repo, run `python3 -m http.server 4173 --bind 127.0.0.1` and open
+With `PUBLIC_SCREENSHOT_FEEDBACK` enabled in `js/lazy/feedback.js`, the
+editor is available at `https://jefepapi.github.io` without a query flag.
+Set the switch to `false` to hide it on Pages. Local preview remains available.
+From the repo, run `python3 -m http.server 4173 --bind 127.0.0.1` and open
 `http://127.0.0.1:4173/?feedback-markup=1#/`. The flag also works on
 `localhost`. Open **Feedback** and choose **Add page screenshot** to preview
 the masked page from when Feedback opened. The preview lives in the open
 form. **Save feedback** sends the writing and optional screenshot in one
-request. The updated relay checks and discards the screenshot and creates the
-usual private issue for the writing. Local end-to-end tests simulate the
-allowed production origin and stub Turnstile and GitHub.
+request. Relay v6 creates a private issue for the writing, uploads the
+validated JPEG to the private `feedback-screenshots` release and links it
+from the issue. If the attachment fails, the relay can still save the writing.
+Local end-to-end tests simulate the allowed production origin and stub
+Turnstile and GitHub.
 
 Tap or drag to highlight or circle an area. Choose **Note**, tap a spot, and
 type sample details. Keyboard users can tab to the screenshot, move with arrow
@@ -102,7 +106,7 @@ Managers can submit from their pages. Inbox access follows Notifications.
 **Reset demo data** clears the browser inbox. Published issues live on GitHub.
 
 The form, inbox, model and feedback CSS load on first use. The editor scripts
-load on demand in the local preview. About, Notifications,
+load on demand when someone chooses **Add page screenshot**. About, Notifications,
 Email log and Reports also load on their own routes. `npm run size` reports
 on-demand feedback bytes separately from the initial design budget.
 [Verification and screenshots](docs/FEEDBACK-NOTES.md).
@@ -828,7 +832,7 @@ Totals **18 PASS, 0 FAIL, 1 N/A**.
 | Packages | PASS | Both package files match main. Tests use the installed Playwright and relay harness. |
 | Dependency audit | PASS | The registry audit found zero vulnerabilities in three test dependencies. |
 | Secrets and personal data | PASS | Tests use sample data and mock keys. Existing capture masks remain in place. |
-| Editor rollout | PASS | The editor still requires an exact loopback host and query flag. Public browser tests verify the editor stays hidden with the flag off or on. |
+| Editor rollout | PASS | At #16, the editor required an exact loopback host and preview query. The current Pages switch and browser checks are documented under #18 below. |
 | Outbound data | PASS | Public text POSTs match the fixture byte for byte. Image POSTs use the existing relay endpoint. Upstream tests verify the same Turnstile and GitHub calls as text only. |
 | Typed text | PASS | The form uses DOM text nodes. Screenshot notes are painted on canvas, and Markdown escaping still applies to written feedback. |
 | CSV formula neutralization | PASS | The existing export safety tests pass. |
@@ -874,5 +878,35 @@ Totals **19 PASS, 0 FAIL, 1 N/A**.
 | Request and rate limits | PASS | Body caps and verification order pass the relay tests. Image attempts leave all five sender and 30 global text slots available. The public text POST matches the main fixture byte for byte. |
 | Production data | N/A | Production reads were limited to the public Pages module and relay status. |
 | Live release access and deployment | N/A | Real GitHub release access and production Worker behavior are outside this branch's stubbed verification. |
+
+Totals **21 PASS, 0 FAIL, 2 N/A**.
+
+### Security checklist for public screenshot feedback (backlog #18)
+
+| Check | Result | Evidence |
+|---|---|---|
+| Login and permission guards | PASS | Staff entry and retry guards, relay Origin and Turnstile checks match main. |
+| Packages | PASS | The manifest and lockfile match main. Tests use the installed Playwright and relay harness. |
+| Dependency audit | PASS | The registry audit found zero vulnerabilities across three test dependencies. |
+| Secrets and sample data | PASS | Browser and relay tests use sample feedback and stub credentials. |
+| Editor rollout | PASS | The exact HTTPS Pages origin follows the switch. Off hides the editor, loads neither markup module, and matches main's URL matrix. Loopback still uses the preview query. |
+| Outbound data | PASS | Feedback uses the existing Turnstile and relay endpoints. Browser tests check the exact JPEG sent and the upload confirmation. |
+| Typed text | PASS | The form uses DOM text and the relay escapes Markdown. The fixture includes HTML-like text. |
+| CSV formula neutralization | PASS | Existing export safety checks pass. |
+| File formats | PASS | Unit and browser checks cover JSON, CSV, XLS and ICS. Relay tests cover JPEG validation, limits and metadata. JS/MJS syntax checks pass. |
+| CSP and CORS | PASS | Both HTML entry points and the relay CORS code match main. |
+| Artwork and official marks | PASS | The rollout uses the existing capture renderer and artwork policy. |
+| Search indexing | PASS | HTML noindex directives and robots.txt match main. |
+| Demo banner, footer and hooks | PASS | The existing browser parity checks pass. |
+| Controls, uploads and unknown content | PASS | Capture continues to mask fields, uploads and unknown content. Browser tests verify the field mask and that screenshot bytes stay out of browser storage. |
+| Staff and record details | PASS | Existing capture refusal and staff retry checks pass. |
+| Feedback sheet and keyboard | PASS | Marking and text retry use the same sheet and draft. Escape cleanup and the eight-second stall checks pass. |
+| Screen sharing | PASS | Capture and markup use the existing local Canvas 2D renderer. |
+| Retention and logging | PASS | Relay receipts, fixed logging and release retention paths match main. |
+| Repository privacy and link | PASS | Stubbed relay tests cover privacy gating and the expected private asset link. |
+| Partial writes and retries | PASS | Relay tests cover upload and link failures, explicit rejection, uncertain issue creation and retry recovery. |
+| Request and rate limits | PASS | Existing caps, Turnstile and separate image allowances pass relay tests. The Pages text POST matches main byte for byte in both switch states. |
+| Production data | N/A | Production checks used read-only requests to Pages and the Worker status endpoint. |
+| Live release access and deployment | N/A | Actual Worker CPU, GitHub lookup timing and signed-out asset access are pre-merge operator gates. |
 
 Totals **21 PASS, 0 FAIL, 2 N/A**.
