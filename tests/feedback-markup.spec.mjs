@@ -22,6 +22,8 @@ test.beforeEach(async ({page}) => {
 });
 
 const previewQuery = '?theme=a&feedback-markup=1';
+const pagesOrigin = 'https://jefepapi.github.io';
+const publicFeedbackURL = pagesOrigin + '/fss-marketing-demo/?theme=a#/';
 async function openFeedback(page, path = './' + previewQuery + '#/') {
   await page.goto(path);
   await opener(page).click();
@@ -118,7 +120,7 @@ function runRelay(request) {
   });
 }
 
-test('drag Highlight, tap Circle, pin Note, undo and save the exact JPEG once', async ({page, context}, {project}) => {
+test('drag Highlight, tap Circle, pin Note, undo and save the exact JPEG once', async ({page, context, baseURL}, {project}) => {
   const touch = project.name === 'phone-390';
   await page.route(widget, route => route.fulfill({contentType:'text/javascript',
     body:`window.turnstile = { render(_, options) { options.callback('sample-check'); return 1; }, remove() {} };`}));
@@ -137,8 +139,9 @@ test('drag Highlight, tap Circle, pin Note, undo and save the exact JPEG once', 
       return createObjectURL.call(this, object);
     };
   });
+  await routeLocalCheckout(page, baseURL, pagesOrigin);
   await withFixedCapture(page);
-  await openFeedback(page);
+  await openFeedback(page, publicFeedbackURL);
   await expect(page.getByText('You can add a screenshot for the marketing team.')).toBeVisible();
   const assets = [];
   page.on('request', request => assets.push(new URL(request.url()).pathname));
@@ -298,7 +301,8 @@ for (const [failure, refresh, reason = 'Could not send this screenshot.'] of [
   ['network error', true],
   ['timeout', true],
 ]) {
-  test(`relay ${failure} lets the visitor send the same draft as text only`, async ({page}, {project}) => {
+  test(`relay ${failure} lets the visitor send the same draft as text only`, async ({page, baseURL}, {project}) => {
+    await routeLocalCheckout(page, baseURL, pagesOrigin);
     await withFixedCapture(page);
     await withFeedbackCheck(page);
     const requests = [];
@@ -312,7 +316,7 @@ for (const [failure, refresh, reason = 'Could not send this screenshot.'] of [
       if (failure === 'Worker CPU error') return route.fulfill({status:503, contentType:'text/html', body:'Error 1102'});
       return route.fulfill({status:failure, json:{ok:false}});
     });
-    await openFeedback(page);
+    await openFeedback(page, publicFeedbackURL);
     await expect(page.getByText('Sample check ready')).toBeVisible();
     await addScreenshot(page);
     if (failure === 'timeout') await page.clock.install();
@@ -593,27 +597,26 @@ test('a refused staff capture leaves text feedback available and loads no editor
 
 async function routeLocalCheckout(page, baseURL, origin) {
   // Serve this checkout under the test origin without reaching Pages or DNS.
-  await page.route(`${origin}/**`, async route => {
+  await page.route(url => url.origin === origin, async route => {
     const {pathname, search} = new URL(route.request().url());
-    const response = await route.fetch({url:new URL(pathname + search, baseURL).href});
+    const localPath = pathname.replace(/^\/fss-marketing-demo\//, '/');
+    const response = await route.fetch({url:new URL(localPath + search, baseURL).href});
     await route.fulfill({response});
   });
 }
 
-for (const [mode, publicQuery] of [['local default'], ['public host with flag off', '?theme=a'],
-  ['public host with flag on', previewQuery]]) {
+for (const [mode, path, editorVisible] of [
+  ['local default', './?theme=a#/', false],
+  ['Pages default', publicFeedbackURL, true],
+  ['other host with query flag', 'http://preview.invalid/' + previewQuery + '#/', false],
+]) {
   test(`text-only feedback matches main byte for byte (${mode})`, async ({page, baseURL}) => {
     const requests = [];
     page.on('request', request => requests.push(request));
-    let path = './?theme=a#/';
-    if (publicQuery) {
-      const origin = 'http://preview.invalid';
-      await routeLocalCheckout(page, baseURL, origin);
-      path = origin + '/' + publicQuery + '#/';
-    }
+    if (!path.startsWith('./')) await routeLocalCheckout(page, baseURL, new URL(path).origin);
     await openFeedback(page, path);
     await expect(page.getByLabel('What do you like? What would you change?', {exact:true})).toBeVisible();
-    await expect(add(page)).toHaveCount(0);
+    await expect(add(page)).toHaveCount(editorVisible ? 1 : 0);
     const posted = page.waitForRequest(relay);
     await button(page, 'Save feedback').click();
     expect((await posted).postDataBuffer()).toEqual(expectedHomePayload);
@@ -623,29 +626,42 @@ for (const [mode, publicQuery] of [['local default'], ['public host with flag of
   });
 }
 
-const blockedMarkupURLs = [
-  'http://localhost.evil.com/?feedback-markup=1#/',
-  'http://evil-localhost.com/?feedback-markup=1#/',
-  'http://127.0.0.1.nip.io/?feedback-markup=1#/',
-  'http://localhost./?feedback-markup=1#/',
-  'http://preview.localhost/?feedback-markup=1#/',
-  'http://localhost/#/?feedback-markup=1',
+const markupURLs = [
+  ['http://localhost.evil.com/?feedback-markup=1#/', false],
+  ['http://evil-localhost.com/?feedback-markup=1#/', false],
+  ['http://127.0.0.1.nip.io/?feedback-markup=1#/', false],
+  ['http://localhost./?feedback-markup=1#/', false],
+  ['http://preview.localhost/?feedback-markup=1#/', false],
+  ['http://user@localhost.evil.com/?feedback-markup=1#/', false],
+  ['http://localhost@evil.com/?feedback-markup=1#/', false],
+  ['http://xn--lcalhost-j7d.com/?feedback-markup=1#/', false],
+  ['http://localhost%2Eevil.com/?feedback-markup=1#/', false],
+  [pagesOrigin + '/fss-marketing-demo/?feedback-markup=0#/', true],
+  ['http://example.org/#/?feedback-markup=1', false],
+  ['http://example.org/?feedback-markup=0&feedback-markup=1#/', false],
+  ['http://example.org/?feedback-markup=1&feedback-markup=1#/', false],
+  ['http://example.org/?feedback%2Dmarkup=1#/', false],
+  ['http://example.org/?feedback-markup=%31#/', false],
+  ['http://example.org/?feedback-markup=1%20#/', false],
+  ['http://example.org/' + previewQuery + '#/', false],
+  ['http://[::1]/?feedback-markup=1#/', false],
+  ['http://localhost/#/', false],
+  ['http://localhost/?feedback-markup=0#/', false],
+  ['http://localhost/#/?feedback-markup=1', false],
+  ['http://localhost/?feedback-markup=0&feedback-markup=1#/', false],
+  ['http://localhost/?feedback-markup=1#/', true],
+  ['http://127.0.0.1/?feedback-markup=1#/', true],
+  ['http://LOCALHOST/?feedback-markup=1#/', true],
+  ['http://localhost/?feedback-markup=1&feedback-markup=0#/', true],
 ];
 
-for (const url of blockedMarkupURLs) {
-  test(`screenshot editor stays off at ${url}`, async ({page, baseURL}) => {
+for (const [url, editorVisible] of markupURLs) {
+  test(`screenshot editor is ${editorVisible ? 'offered' : 'hidden'} at ${url}`, async ({page, baseURL}) => {
     const assets = [];
     page.on('request', request => assets.push(new URL(request.url()).pathname));
     await routeLocalCheckout(page, baseURL, new URL(url).origin);
     await openFeedback(page, url);
-    await expect(add(page)).toHaveCount(0);
+    await expect(add(page)).toHaveCount(editorVisible ? 1 : 0);
     expect(assets.some(path => path.endsWith('/feedback-markup.js'))).toBe(false);
   });
 }
-
-test('screenshot editor is available on localhost with the query flag', async ({page, baseURL}) => {
-  const origin = 'http://localhost';
-  await routeLocalCheckout(page, baseURL, origin);
-  await openFeedback(page, `${origin}/?feedback-markup=1#/`);
-  await expect(add(page)).toBeVisible();
-});

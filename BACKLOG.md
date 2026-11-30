@@ -428,6 +428,22 @@ caught. The checklist records 21 PASS, 0 FAIL and 2 N/A. Ready for review
 on PR #4. Live GitHub issue visibility, Cloudflare runtime behavior and
 private release access remain unverified.
 
+## 18. Public screenshot feedback — go-live prep
+
+Item 6 in the go-live prep brief. Main and the live Pages feedback module
+match `9590b32`; the live Worker reports v4. Confirm the two PR #4 fixes,
+prepare the Pages flag PR and document the relay go-live steps.
+
+**Close-out (30 Nov).** Both PR #4 regression specs passed on main across
+desktop, phone and Firefox. The Pages flag enables the optional editor in
+the same feedback form and has a one-line kill switch. Unit passed 77/77
+and relay passed 76/76 on both revisions. Playwright passed 502 vs 445
+with the same five skips and zero failures on a full rerun after four
+initial desktop timeouts. All 69 JS and MJS files passed syntax checks. The largest
+initial design measured 219,528 of 220,000 bytes. Checklist totals are
+21 PASS, 0 FAIL and 2 N/A. Ready for Tester review. The relay runbook is
+in the Marketing workspace at `briefs/golive-runbook.md`.
+
 ## 19. Relay image submission and CPU — verified offline, live gate open
 
 From main `9590b32`. Reproduce the failed v6 image gate offline, retain
