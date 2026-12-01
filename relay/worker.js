@@ -110,17 +110,28 @@ async function ipKey(request) {
 async function readBody(body, cap) {
   if (!body) return '';
   const reader = body.getReader();
-  const bytes = new Uint8Array(cap);
+  let bytes;
   let size = 0;
   try {
     for (;;) {
       const { value, done } = await reader.read();
-      if (done) return new TextDecoder().decode(bytes.subarray(0, size));
+      if (done) return new TextDecoder().decode(bytes?.subarray(0, size));
       if (value.byteLength > cap - size) {
         void reader.cancel().catch(() => {});
         return null;
       }
-      bytes.set(value, size);
+      if (!value.byteLength) continue;
+      if (!bytes) {
+        // A single chunk needs no additional byte buffer.
+        bytes = value;
+      } else {
+        if (bytes.length === size) {
+          const buffer = new Uint8Array(cap);
+          buffer.set(bytes);
+          bytes = buffer;
+        }
+        bytes.set(value, size);
+      }
       size += value.byteLength;
     }
   } finally {
@@ -157,14 +168,21 @@ function jpegTables(bytes, start, end, huffman, tables) {
   return start < end;
 }
 
+function skipJpegFill(bytes, view, offset) {
+  while (offset + 4 <= bytes.length && view.getUint32(offset) === 0xffffffff) offset += 4;
+  while (bytes[offset] === 0xff) offset++;
+  return offset;
+}
+
 // Check the JPEG container and scan framing without decoding pixels.
 function jpegStructure(bytes) {
   if (word(bytes, 0) !== 0xffd8 || word(bytes, bytes.length - 2) !== 0xffd9) return 'invalid';
   const quant = new Set(), huffman = new Set(), components = new Map(), scanned = new Set();
   let progressive, restart = 0;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   for (let offset = 2; offset < bytes.length;) {
     if (bytes[offset++] !== 0xff) return 'invalid';
-    while (bytes[offset] === 0xff) offset++;
+    if (bytes[offset] === 0xff) offset = skipJpegFill(bytes, view, offset);
     const marker = bytes[offset++];
     if (marker === 0xd9)
       return offset === bytes.length && components.size && scanned.size === components.size ? '' : 'invalid';
@@ -225,7 +243,7 @@ function jpegStructure(bytes) {
         if (markerStart < 0) return 'invalid';
         hasData ||= markerStart > offset;
         offset = markerStart + 1;
-        while (bytes[offset] === 0xff) offset++;
+        if (bytes[offset] === 0xff) offset = skipJpegFill(bytes, view, offset);
         const code = bytes[offset];
         if (code === 0 && offset === markerStart + 1) {
           hasData = true;
@@ -247,14 +265,33 @@ function jpegStructure(bytes) {
   return 'invalid';
 }
 
+const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
 function decodeJpeg(encoded) {
-  if (typeof encoded !== 'string' || !encoded || encoded.length % 4 || /\s/.test(encoded)) return 'invalid';
+  if (typeof encoded !== 'string' || !encoded || encoded.length % 4) return 'invalid';
   if (encoded.length > Math.ceil(MAX_JPEG / 3) * 4) return 'large';
-  let binary;
-  try { binary = atob(encoded); } catch { return 'invalid'; }
-  if (binary.length > MAX_JPEG) return 'large';
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < bytes.length; i++) bytes[i] = binary.charCodeAt(i);
+  const padding = encoded.endsWith('==') ? 2 : encoded.endsWith('=') ? 1 : 0;
+  const expected = encoded.length / 4 * 3 - padding;
+  // Match strict decoding on the fallback too: unused bits must be zero.
+  if (padding && (BASE64_ALPHABET.indexOf(encoded.at(-1 - padding)) & (padding === 2 ? 15 : 3)))
+    return 'invalid';
+
+  let bytes;
+  try {
+    if (typeof Uint8Array.fromBase64 === 'function') {
+      bytes = Uint8Array.fromBase64(encoded, { lastChunkHandling: 'strict' });
+    } else {
+      const binary = atob(encoded);
+      if (binary.length !== expected) return 'invalid';
+      if (binary.length > MAX_JPEG) return 'large';
+      bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < bytes.length; i++) bytes[i] = binary.charCodeAt(i);
+    }
+  } catch { return 'invalid'; }
+  // Both decoders can skip whitespace. A skipped character cannot contribute
+  // to the expected length of a complete quartet.
+  if (bytes.length !== expected) return 'invalid';
+  if (bytes.length > MAX_JPEG) return 'large';
   return jpegStructure(bytes) || bytes;
 }
 
@@ -265,8 +302,10 @@ const githubHeaders = token => ({ 'Authorization': `Bearer ${token}`, 'Accept': 
 
 function githubClient(token) {
   const signal = AbortSignal.timeout(8000);
+  // Older compatibility dates reject redirect: 'error' before sending.
+  // Manual mode keeps the authorization header off redirected requests.
   return (url, { headers, ...options } = {}) => fetch(url, {
-    ...options, headers: { ...githubHeaders(token), ...headers }, redirect: 'error', signal,
+    ...options, headers: { ...githubHeaders(token), ...headers }, redirect: 'manual', signal,
   });
 }
 

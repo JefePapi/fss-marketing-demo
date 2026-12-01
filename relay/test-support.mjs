@@ -28,6 +28,7 @@ export function stubLimiter(env, hit = async () => true) {
       return objects.get(name);
     },
     restart() { objects.clear(); },
+    receipt(id) { return structuredClone(stores.get(`submission:${id}`)?.get('receipt')); },
   };
 }
 
@@ -73,4 +74,44 @@ export function githubStub(firstNumber = 7, respond) {
     return (await respond?.(url, options, fallback)) ?? fallback(url, options);
   };
   return Object.assign(github, { issues });
+}
+
+// Enforce the API shape used by the submission DO, independently of whether
+// the simulated Workers runtime lets the request reach GitHub.
+export function strictGithubStub(token, { workersRules = false } = {}) {
+  const calls = [];
+  const rejectedRedirects = [];
+  const github = githubStub(7, (url, options) => {
+    assert.equal(options.signal instanceof AbortSignal, true);
+    const method = options.method ?? 'GET';
+    const upload = url === uploadUrl(7);
+    assert.deepEqual(options.headers, {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      'User-Agent': 'fss-demo-feedback-relay',
+      'Content-Type': upload ? 'image/jpeg' : 'application/json',
+    });
+    if (method === 'GET') assert.equal(options.body, undefined);
+    if (upload) assert.ok(options.body instanceof Uint8Array);
+    const create = url === `${repo}/issues` && method === 'POST';
+    const patch = url === `${repo}/issues/7` && method === 'PATCH';
+    const payload = (create || patch) ? JSON.parse(options.body) : undefined;
+    calls.push({ url, method, payload });
+    if (payload) {
+      assert.deepEqual(Object.keys(payload).sort(), create ? ['body', 'labels', 'title'] : ['body']);
+      if (typeof payload.body !== 'string' || payload.body.length > 65_536 ||
+          (create && (typeof payload.title !== 'string' || !payload.title.trim() ||
+            !Array.isArray(payload.labels) || !payload.labels.every(label => typeof label === 'string')))) {
+        return Response.json({ message: 'Validation Failed' }, { status: 422 });
+      }
+    }
+  });
+  return Object.assign(async (url, options) => {
+    if (workersRules && options.redirect === 'error') {
+      rejectedRedirects.push(options.redirect);
+      throw new TypeError('Invalid redirect value');
+    }
+    return github(url, options);
+  }, { calls, rejectedRedirects });
 }

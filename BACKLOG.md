@@ -428,6 +428,29 @@ caught. The checklist records 21 PASS, 0 FAIL and 2 N/A. Ready for review
 on PR #4. Live GitHub issue visibility, Cloudflare runtime behavior and
 private release access remain unverified.
 
+## 19. Relay image submission and CPU — verified offline, live gate open
+
+From main `9590b32`. Reproduce the failed v6 image gate offline, retain
+validation and private delivery, and measure near-cap CPU. PR #5 is separate.
+
+**Close-out:** The 255,865-byte regression reproduces main's 502 before
+GitHub receives a request under the deployed compatibility rules. Manual
+redirects restore the attachment path under those rules and retain exact
+status checks. Both the smoke and worst-case text bodies fit GitHub limits.
+Live runtime confirmation remains pending.
+
+The 300-sample cap-size warm P99 fell from 13.29 to 7.70 ms on the
+fallback and from 13.39 to 7.50 ms with native V8. The 6.21 ms target
+was not consistent across runs and the cold proxy exceeded 10 ms.
+JPEG and envelope caps and private delivery checks still pass.
+
+Unit passed 77 vs 77. Relay passed 86 vs 76, with all 86 passing on both
+decode paths. Playwright finished with 445 passing, including one retry,
+and the same five skips as main. The final failing-name sets were empty.
+Syntax and size checks passed. The security checklist records 12 PASS,
+0 FAIL and 2 N/A. The largest initial design was 219,528 of 220,000
+bytes. Ready for PR review. The live relay remains on the rolled-back v4.
+
 ## Parking lot
 - Pointer-following light on glass cards (cut per the plan's cut order).
 - Real shared storage so every visitor sees the same calendar (needs a hosting answer).
