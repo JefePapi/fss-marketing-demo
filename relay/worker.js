@@ -4,7 +4,7 @@
 // Secrets (Worker secrets, never in code): GITHUB_TOKEN, TURNSTILE_SECRET.
 // Nothing about the sender is logged. The IP is only hashed into a rate-limit key.
 import { DurableObject } from 'cloudflare:workers';
-const VERSION = 6;
+const VERSION = 7;
 const ORIGIN = 'https://jefepapi.github.io';
 const REPO = 'JefePapi/fss-demo-feedback';
 const GITHUB = `https://api.github.com/repos/${REPO}`;

@@ -451,6 +451,24 @@ Syntax and size checks passed. The security checklist records 12 PASS,
 0 FAIL and 2 N/A. The largest initial design was 219,528 of 220,000
 bytes. Ready for PR review. The live relay remains on the rolled-back v4.
 
+**PR #6 fix round 1.** At `f0f3e5c`, the Tester confirmed the offline
+reproduction and found gaps in JPEG marker and GitHub 307 coverage. The
+live status endpoint reports v4. Cover the surviving major mutants, update
+the relay and runbook to v7, and remeasure CPU on an unpadded near-cap JPEG.
+
+**Round 1 close-out.** Both decoders reject corrupt JPEG markers and junk
+inside fill. All seven DO GitHub steps reject a 307 with a success-shaped
+body. All four requested mutants failed on both decoders. Relay and runbook
+status now expect v7. Unit passed 77 vs 77, relay 90 vs 76 on both decoder
+paths, and Playwright 445 passed with five skips and no retries, matching
+main. No new failing names. Syntax, size and dependency checks passed.
+Security checklist: 12 PASS, 0 FAIL, 2 N/A.
+
+On an unpadded 261,240-byte JPEG, median warm P99 across three runs was
+6.085 ms with atob and 5.67 ms with native V8. Cold first-request P99 was
+22.61 and 14.26 ms, respectively. The 6.21 ms warm target varied across
+runs. Free-tier CPU and private attachment delivery remain live gates.
+
 ## Parking lot
 - Pointer-following light on glass cards (cut per the plan's cut order).
 - Real shared storage so every visitor sees the same calendar (needs a hosting answer).
