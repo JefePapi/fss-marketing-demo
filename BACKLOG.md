@@ -428,6 +428,56 @@ caught. The checklist records 21 PASS, 0 FAIL and 2 N/A. Ready for review
 on PR #4. Live GitHub issue visibility, Cloudflare runtime behavior and
 private release access remain unverified.
 
+## 18. Public screenshot feedback — go-live prep
+
+Item 6 in the go-live prep brief. Main and the live Pages feedback module
+match `9590b32`; the live Worker reports v4. Confirm the two PR #4 fixes,
+prepare the Pages flag PR and document the relay go-live steps.
+
+**Close-out (30 Nov).** Both PR #4 regression specs passed on main across
+desktop, phone and Firefox. The Pages flag enables the optional editor in
+the same feedback form and has a one-line kill switch. Unit passed 77/77
+and relay passed 76/76 on both revisions. Playwright passed 502 vs 445
+with the same five skips and zero failures on a full rerun after four
+initial desktop timeouts. All 69 JS and MJS files passed syntax checks. The largest
+initial design measured 219,528 of 220,000 bytes. Checklist totals are
+21 PASS, 0 FAIL and 2 N/A. Ready for Tester review. The relay runbook is
+in the Marketing workspace at `briefs/golive-runbook.md`.
+
+**PR #5, round 1 of 3 opened (30 Nov).** At `fdae7c2`, the public flag can
+be turned off, but browser tests assume it is on. Production Pages still
+matches main `9590b32` and the Worker reports v4. Cover both switch states,
+verify that ignoring the switch fails, and correct the pre-merge runbook and
+rollout documentation.
+
+**Round 1 close-out.** The Pages text POST matches the main fixture in
+both switch states. Off hides the button and requests neither markup module.
+The changed spec passed 162/162 with the switch on and 162/162 with it off.
+Removing the switch check failed four tests on each of the three projects.
+Unit and relay passed 77 and 76 tests, matching main. Full browser parity
+passed 508 vs 445 with the same five skips and no failing names. The checklist
+records 21 PASS, 0 FAIL and 2 N/A. Ready for Tester re-review. The current
+merge and live smoke gates are recorded in the round 2 close-out below.
+
+**PR #5, round 2 of 3 opened (2 Dec).** Update the go-live runbook and
+rollout wording for the deployed Worker v7 with the PR #6 fixes.
+
+**Round 2 close-out (2 Dec).** The live Worker reported v7 with
+`configured: true`. The runbook gates PR #5 on PR #6 being merged and the
+live Worker reporting v7. It records the 2 Dec CPU measurements and requires
+one private text submission and one private screenshot submission after the
+approved Pages merge. A diff against `65daf76` verified Markdown-only edits.
+
+**Part C close-out (2 Dec).** The live Pages files byte-matched main
+`577e888`. The public feedback form hid the screenshot button on desktop
+and phone. The relay reported v7 with `configured: true`. PR #5 was
+rebased onto `577e888` with an identical `relay/` tree. Both switch
+values passed 77 unit, 90 relay and 508 Playwright tests. Main passed 77,
+90 and 445 respectively. All browser runs shared five skips and zero final
+failing names. Syntax, size and dependency checks passed. The Part C
+checklist records 21 PASS, 0 FAIL and 2 N/A. PR #5 remains open for review
+and approval. See `briefs/pr5-runbook-v7-result.md` in the Marketing workspace.
+
 ## 19. Relay image submission and CPU — verified offline, live gate open
 
 From main `9590b32`. Reproduce the failed v6 image gate offline, retain

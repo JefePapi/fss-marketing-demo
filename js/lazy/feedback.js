@@ -5,6 +5,7 @@ import { postFeedback, relayResult, feedbackCheck } from './feedback-relay.js';
 import { capture, rememberCapture } from './feedback-capture.js';
 
 const attempts = new Map();
+const PUBLIC_SCREENSHOT_FEEDBACK = true;
 export function deliverFeedback(id, token, allowed = () => true, screenshot) {
   // Browsers without Web Locks can still share an in-flight send in this tab.
   if (attempts.has(id)) return attempts.get(id);
@@ -57,8 +58,9 @@ export const memoryNote = 'Browser storage is unavailable. Feedback changes last
 
 export function openFeedback(opener) {
   const forgetCapture = rememberCapture();
-  const markupEnabled = ['localhost', '127.0.0.1'].includes(location.hostname) &&
-    new URLSearchParams(location.search).get('feedback-markup') === '1';
+  const markupEnabled = (PUBLIC_SCREENSHOT_FEEDBACK && location.origin === 'https://jefepapi.github.io') ||
+    (['localhost', '127.0.0.1'].includes(location.hostname) &&
+      new URLSearchParams(location.search).get('feedback-markup') === '1');
   feedbackStyles();
   const body = h('div', {class:'feedback-body'});
   const route = location.hash || '#/';
