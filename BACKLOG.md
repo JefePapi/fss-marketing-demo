@@ -456,8 +456,27 @@ The changed spec passed 162/162 with the switch on and 162/162 with it off.
 Removing the switch check failed four tests on each of the three projects.
 Unit and relay passed 77 and 76 tests, matching main. Full browser parity
 passed 508 vs 445 with the same five skips and no failing names. The checklist
-records 21 PASS, 0 FAIL and 2 N/A. Ready for Tester re-review. The runbook
-gates merge on Worker v6 and the live smoke checks.
+records 21 PASS, 0 FAIL and 2 N/A. Ready for Tester re-review. The current
+merge and live smoke gates are recorded in the round 2 close-out below.
+
+**PR #5, round 2 of 3 opened (2 Dec).** Update the go-live runbook and
+rollout wording for the deployed Worker v7 with the PR #6 fixes.
+
+**Round 2 close-out (2 Dec).** The live Worker reported v7 with
+`configured: true`. The runbook gates PR #5 on PR #6 being merged and the
+live Worker reporting v7. It records the 2 Dec CPU measurements and requires
+one private text submission and one private screenshot submission after the
+approved Pages merge. A diff against `65daf76` verified Markdown-only edits.
+
+**Part C close-out (2 Dec).** The live Pages files byte-matched main
+`577e888`. The public feedback form hid the screenshot button on desktop
+and phone. The relay reported v7 with `configured: true`. PR #5 was
+rebased onto `577e888` with an identical `relay/` tree. Both switch
+values passed 77 unit, 90 relay and 508 Playwright tests. Main passed 77,
+90 and 445 respectively. All browser runs shared five skips and zero final
+failing names. Syntax, size and dependency checks passed. The Part C
+checklist records 21 PASS, 0 FAIL and 2 N/A. PR #5 remains open for review
+and approval. See `briefs/pr5-runbook-v7-result.md` in the Marketing workspace.
 
 ## 19. Relay image submission and CPU — verified offline, live gate open
 

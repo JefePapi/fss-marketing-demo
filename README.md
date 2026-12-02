@@ -78,7 +78,8 @@ From the repo, run `python3 -m http.server 4173 --bind 127.0.0.1` and open
 `localhost`. Open **Feedback** and choose **Add page screenshot** to preview
 the masked page from when Feedback opened. The preview lives in the open
 form. **Save feedback** sends the writing and optional screenshot in one
-request. Relay v6 creates a private issue for the writing, uploads the
+request. The deployed Relay v7 includes the image submission and JPEG fixes
+from PR #6. It creates a private issue for the writing, uploads the
 validated JPEG to the private `feedback-screenshots` release and links it
 from the issue. If the attachment fails, the relay can still save the writing.
 Local end-to-end tests simulate the allowed production origin and stub
