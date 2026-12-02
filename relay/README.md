@@ -29,7 +29,7 @@ excerpt of the first line. The message uses a fenced text block. Labels are
 `feedback` plus the lowercase type, deduplicated. IP addresses, limiter
 keys and check tokens are excluded from issues.
 
-### Screenshot validation and storage (Worker version 6)
+### Screenshot validation and storage (Worker version 7)
 
 Text-only clients continue to send `application/json` with a cap of 8,192
 UTF-8 bytes. The local preview marks its optional image request as
@@ -89,6 +89,45 @@ retry. Reconciliation depends on GitHub listing a completed create before
 the retry's lookup finishes. Issue creation has its own eight-second
 deadline. The lookup and screenshot steps each have a separate deadline.
 
+### Image 502 compatibility fix
+
+The submission Durable Object uses manual redirects for GitHub requests
+and requires the expected status at each step. With compatibility date
+`2026-11-01`, the DO path sends the GitHub authorization header only on
+each original request. The failed v6 request used `redirect: 'error'`, which rejects
+before dispatch without the `fetch_redirect_error` opt-in at that date.
+The Node regression reproduces the 502 under those rules and checks
+attachment with the fix. Live confirmation requires a separately approved
+image smoke. [Cloudflare redirect compatibility flag](https://developers.cloudflare.com/workers/configuration/compatibility-flags/#reject-redirects-in-fetch)
+
+The relay uses strict native base64 decoding when available and checks the
+expected decoded length on both paths to reject whitespace. Both decoders
+reject non-canonical padding, including nonzero unused bits in the last
+base64 group. The byte and dimension limits and JPEG marker checks still
+apply to either decoder. Single-chunk bodies are decoded directly after the
+byte cap is checked.
+
+Run the relay suite on both Node 24 decode paths:
+
+```sh
+npm run test:relay
+node --js-base-64 --import ./relay/register.mjs --test relay/worker.test.mjs
+```
+
+With a local sample JPEG at or below 262,144 bytes that the relay accepts:
+
+```sh
+node relay/bench-image.mjs /path/to/sample.jpg fallback warm
+node --js-base-64 relay/bench-image.mjs /path/to/sample.jpg native warm
+node relay/bench-image.mjs /path/to/sample.jpg native-proxy warm
+```
+
+The benchmark also accepts `legacy` for the earlier 30 warmed samples and
+`cold` for 50 first requests in separate Node processes. It measures
+process user plus system CPU around `worker.fetch`, including the in-process
+Durable Object and stubbed upstreams. The proxy uses Node's Buffer decoder
+for a valid fixture. Cloudflare CPU and real RPC costs require a live check.
+
 ## Deployment and activation
 
 The existing deployment uploaded `worker.js` as an ES module through a
@@ -114,15 +153,16 @@ published on the account’s workers.dev subdomain.
 
    Save the Worker configuration through the normal deployment process.
    Both secrets belong only in the Worker.
-3. Read the Worker root with GET to see its version and whether both
-   secrets are present. The `configured` flag checks presence only.
+3. After the approved relay deployment, GET the Worker root and expect
+   `version: 7` and `configured: true`. The `configured` flag checks
+   secret presence only.
    After site activation, a successful form submission returns 201 and
    an issue number. The inbox shows that number beside the browser copy.
 
 Before any approved activation, the deployment owner provisions the
 `feedback-screenshots` release as published and mutable in the private
 feedback repository, and verifies a download with and without repository
-access. Version 6 requires the existing `LIMITER` binding for image
+access. Version 7 requires the existing `LIMITER` binding for image
 submissions and their retries. The public editor flag stays off.
 
 With either secret absent the POST returns 503. A limit returns 429.
@@ -133,3 +173,24 @@ produce a second issue on manual retry.
 
 Run `npm run test:relay` from the site root. The Node tests stub Durable
 Object storage, verification, and all GitHub calls.
+
+## Security checklist for BACKLOG #19
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| Access controls and permission guards | PASS | Origin, Turnstile host, configuration checks and rate limits retain their existing code and relay tests. |
+| Private repository and release | PASS | Visibility, release immutability and capacity, asset metadata and exact download URL checks are exercised by the relay suite. |
+| Redirect handling | PASS | DO tests reject 307 with a success-shaped body at each GitHub step, including receipt lookup, without following the redirect. |
+| Request and response size limits | PASS | Relay tests cover exact caps, one-byte overflow, false or absent lengths, split UTF-8 and early cancellation. |
+| JPEG and base64 format | PASS | Both decoders pass the same relay suite covering dimensions, SOI and EOI, scan framing, fill bytes, metadata, non-canonical base64 padding and byte-for-byte upload. |
+| Retry and data retention | PASS | Relay cases cover concurrent attempts, pending receipts, ambiguous creates and text-only retries. |
+| Sample data and credentials | PASS | Fixture data is synthetic and mocks use placeholder values. Code inspection confirms the worker still reads its credentials from bindings. |
+| Network, CSP and observability | PASS | The site assets, endpoint allowlists and relay logging code match the base. |
+| Typed text and export safety | PASS | Site tests cover inert text and formula neutralization, and CSV, XLS and ICS output structure. |
+| Valid source formats | PASS | JavaScript syntax and Git whitespace checks passed. |
+| Packages and dependency audit | PASS | Manifests and lockfile match main. Full and production-filtered npm audits returned zero vulnerabilities. |
+| Branding, noindex and sheet paste file | PASS | The site, robots and export sources match main, and this work did not use a paste file. |
+| Production image privacy and CPU | N/A | This pass used offline fixtures. An approved live smoke is needed for actual download access and Cloudflare CPU. |
+| Production data changes | N/A | Scope is code and tests. |
+
+Counts are 12 PASS, 0 FAIL and 2 N/A.

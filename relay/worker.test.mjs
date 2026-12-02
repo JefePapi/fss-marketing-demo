@@ -1,6 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import worker, { validate, issueFor, localLimit } from './worker.js';
-import { checkUrl, githubStub, privateLink, releaseAssets, releaseTag, repo, stubLimiter, uploadUrl } from './test-support.mjs';
+import { checkUrl, githubStub, privateLink, releaseAssets, releaseTag, repo, strictGithubStub, stubLimiter, uploadUrl } from './test-support.mjs';
 const O = 'https://jefepapi.github.io';
 let ip = 0;
 const req = (opts = {}) => new Request('https://x.workers.dev' + (opts.path || '/feedback'), { method: opts.method || 'POST',
@@ -9,6 +9,11 @@ const req = (opts = {}) => new Request('https://x.workers.dev' + (opts.path || '
   body: (opts.method || 'POST') === 'POST' ? opts.raw ?? JSON.stringify(opts.body || { type: 'suggestion', message: 'Hi @team #12 ```x```', name: 'Jo', page: 'Home', route: '#/', theme: 'a', turnstileToken: 't' }) : undefined,
   ...(opts.raw instanceof ReadableStream && { duplex: 'half' }) });
 test('rejects other origins', async () => { assert.equal((await worker.fetch(req({ origin: 'https://evil.example' }), {})).status, 403); assert.equal((await worker.fetch(req({ origin: null }), {})).status, 403); });
+test('status reports relay version 7', async () => {
+  const response = await worker.fetch(req({ method: 'GET', path: '/' }), {});
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).version, 7);
+});
 test('preflight has strict CORS', async () => { const r = await worker.fetch(req({ method: 'OPTIONS' }), {}); assert.equal(r.status, 204); assert.equal(r.headers.get('Access-Control-Allow-Origin'), O); });
 test('503 when not configured', async () => { const r = await worker.fetch(req(), {}); assert.equal(r.status, 503); assert.equal((await r.json()).error, 'not configured'); assert.equal(r.headers.get('Access-Control-Allow-Origin'), O); });
 test('429 when rate limited', async () => { const r = await worker.fetch(req(), { RATE_LIMIT: { limit: async () => ({ success: false }) } }); assert.equal(r.status, 429); });
@@ -135,6 +140,7 @@ const exifWithGps = Buffer.from('45786966000049492a00080000000100258804000100000
 for (const [name, jpeg] of [
   ['non-JPEG bytes', Buffer.from('not a JPEG')],
   ['missing SOI', jpegs.wide.subarray(2)],
+  ['corrupt SOI', Buffer.concat([Buffer.from([0xff, 0xd7]), jpegs.wide.subarray(2)])],
   ['missing EOI', jpegs.wide.subarray(0, -2)],
   ['trailing data', Buffer.concat([jpegs.wide, jpegs.wide])],
   ['garbage segment length', insertMarker(0xdb, Buffer.alloc(0)).map((byte, i) => i === 23 ? 1 : byte)],
@@ -155,15 +161,100 @@ for (const [name, jpeg] of [
   });
 }
 
+test('skips complete FF words and rejects junk inside a JPEG fill run', async t => {
+  const upstream = stubExternal(t);
+  const markerStart = jpegs.wide.length - 2;
+  const valid = withSize(jpegs.wide.length + 12);
+  const junk = Buffer.from(valid);
+  junk.set([0xff, 0x12, 0x34, 0xff], markerStart + 5);
+  const words = t.mock.method(DataView.prototype, 'getUint32').mock;
+  const send = jpeg => worker.fetch(req({ body: imageBody(jpeg), ct: imageCT }), testEnv);
+
+  assert.equal((await send(valid)).status, 201);
+  assert.equal((await send(junk)).status, 422);
+  assert.equal(upstream.callCount(), 7);
+
+  // The byte-at-a-time fallback can also handle valid fill. Check that the
+  // second word is inspected so the four-byte fast path is exercised.
+  assert.ok(words.calls.some(call => call.this.byteLength === valid.length &&
+    call.arguments[0] === markerStart + 5));
+});
+
+test('rejects a corrupt EOI before walking the scan data', async t => {
+  const upstream = stubExternal(t);
+  const jpeg = withSize(1000);
+  jpeg[jpeg.length - 1] = 0xd7;
+  const scan = t.mock.method(Uint8Array.prototype, 'indexOf').mock;
+  const response = await worker.fetch(req({ body: imageBody(jpeg), ct: imageCT }), testEnv);
+  assert.equal(response.status, 422);
+  assert.equal(upstream.callCount(), 0);
+  // The marker walk would also reject this file, but the end check should
+  // reject it without searching the JPEG's entropy-coded bytes.
+  assert.equal(scan.calls.some(call => call.this.byteLength === jpeg.length), false);
+});
+
 test('the image envelope requires a matching header and base64 JPEG', async t => {
   const upstream = stubExternal(t);
+  const valid = imageBody(withSize(1000));
+  const noncanonical = valid.screenshot.replace(/Q==$/, 'R==');
+  assert.notEqual(noncanonical, valid.screenshot);
+  const malformed = [
+    '!!!!',
+    valid.screenshot.slice(0, -1),
+    valid.screenshot.replace(/==$/, '=A'),
+    valid.screenshot.replace(/^./, '_'),
+    valid.screenshot + ' \t\n\r',
+    valid.screenshot.slice(0, 4) + '    ' + valid.screenshot.slice(4),
+    noncanonical,
+  ];
   for (const options of [
     { body: textFields, ct: imageCT }, { body: imageBody(jpegs.wide) },
-    { body: { ...textFields, screenshot: '!!!!' }, ct: imageCT },
+    ...malformed.map(screenshot => ({ body: { ...valid, screenshot }, ct: imageCT })),
   ]) {
     assert.equal((await worker.fetch(req(options), testEnv)).status, 422);
   }
   assert.equal(upstream.callCount(), 0);
+});
+
+const smokeFields = {
+  ...textFields, message: 'Pre-merge v6 smoke test (near-cap image). Sample text, no personal data.',
+  name: 'Smoke test', page: 'Home', route: '#/', theme: 'night-wall',
+};
+
+async function sendNearCap(t, workersRules, message = smokeFields.message) {
+  const env = { ...testEnv };
+  env.LIMITER = stubLimiter(env);
+  const github = strictGithubStub(env.GITHUB_TOKEN, { workersRules });
+  t.mock.method(globalThis, 'fetch', (url, options) => url === checkUrl
+    ? Promise.resolve(Response.json({ success: true, hostname: new URL(O).hostname }))
+    : github(url, options));
+  const body = { ...imageBody(withSize(255865)), ...smokeFields, message };
+  const response = await worker.fetch(req({ body, ct: imageCT }), env);
+  return { status: response.status, result: await response.json(), github, receipt: env.LIMITER.receipt(body.id), id: body.id };
+}
+
+for (const [name, message] of [['smoke text', smokeFields.message], ['maximum escaped text', '@'.repeat(2000)]]) {
+  test(`near-cap image create and PATCH fit GitHub limits with ${name}`, async t => {
+    const { status, result, github, id } = await sendNearCap(t, false, message);
+    assert.equal(status, 201);
+    assert.equal(result.screenshot, 'attached');
+    const [create, patch] = github.calls.filter(call => call.payload);
+    assert.ok(create.payload.body.length <= 65_536);
+    assert.ok(patch.payload.body.length <= 65_536);
+    assert.ok(create.payload.body.startsWith(`<!-- fss-feedback-submission: ${id} -->\n\n`));
+    assert.ok(create.payload.body.endsWith('Screenshot failed.'));
+  });
+}
+
+test('near-cap image is saved under Workers fetch rules and GitHub limits', async t => {
+  const { status, result, github, receipt } = await sendNearCap(t, true);
+  assert.equal(status, 201, JSON.stringify({
+    result, githubCalls: github.calls.length, rejectedRedirects: github.rejectedRedirects, receipt,
+  }));
+  assert.equal(result.screenshot, 'attached');
+  assert.equal(github.calls.length, 6);
+  assert.ok(github.calls[0].payload.body.length <= 65_536);
+  assert.deepEqual(github.rejectedRedirects, []);
 });
 
 test('uploads the exact JPEG after issue creation and only links the confirmed private asset', async t => {
@@ -187,13 +278,57 @@ test('uploads the exact JPEG after issue creation and only links the confirmed p
   const received = text => text.replace(/^\*\*Received:\*\* .*$/m, '**Received:** sample-time');
   assert.deepEqual({ ...written, body: received(written.body) },
     { ...plain, body: `<!-- fss-feedback-submission: ${body.id} -->\n\n${received(plain.body)}\n\nScreenshot failed.` });
-  for (const [, options] of [imageIssue, privacy, release, assets, upload, link]) assert.equal(options.redirect, 'error');
+  for (const [, options] of [imageIssue, privacy, release, assets, upload, link]) assert.equal(options.redirect, 'manual');
   assert.equal(upload[1].headers['Content-Type'], 'image/jpeg');
   assert.deepEqual(Buffer.from(upload[1].body), jpegs.wide);
   assert.deepEqual(JSON.parse(link[1].body), {
     body: written.body.replace(/Screenshot failed\.$/, `[Screenshot (JPEG)](${privateLink(8)})`),
   });
 });
+
+const githubSteps = [
+  ['issue creation', `${repo}/issues`, () => ({ number: 7 })],
+  ['repository visibility check', repo, () => ({ private: true, visibility: 'private' })],
+  ['release lookup', releaseTag, () => ({
+    id: 42, tag_name: 'feedback-screenshots', draft: false, immutable: false,
+  })],
+  ['release capacity check', releaseAssets, () => []],
+  ['asset upload', uploadUrl(7), options => ({
+    id: 123, name: 'issue-7.jpg', state: 'uploaded', content_type: 'image/jpeg',
+    size: options.body.byteLength, browser_download_url: privateLink(7),
+  })],
+  ['issue edit', `${repo}/issues/7`, options => ({ number: 7, body: JSON.parse(options.body).body })],
+];
+
+for (const [step, [name, endpoint, successBody]] of githubSteps.entries()) {
+  test(`GitHub 307 with a success body during ${name} is rejected without following`, async t => {
+    const destination = 'https://redirect.example/';
+    const upstream = stubExternal(t, undefined, (url, options) => {
+      if (url !== endpoint) return;
+      if (options.redirect === 'manual') return Response.json(successBody(options), {
+        status: 307, headers: { Location: destination },
+      });
+      // Simulate an automatic follow, even if a later status check rejects it.
+      return globalThis.fetch(destination, options);
+    });
+    const body = imageBody(jpegs.wide);
+    const response = await worker.fetch(req({ body, ct: imageCT }), testEnv);
+    const result = await response.json();
+    if (step === 0) {
+      assert.equal(response.status, 502);
+      assert.equal(result.ok, false);
+      const receipt = testEnv.LIMITER.receipt(body.id);
+      assert.equal(receipt?.ok, false);
+      assert.ok(Number.isFinite(Date.parse(receipt.since)));
+    } else {
+      assert.equal(response.status, 201);
+      assert.deepEqual(result, { ok: true, number: 7, screenshot: 'failed' });
+    }
+    assert.deepEqual(upstream.calls.map(call => call.arguments[0]), [
+      checkUrl, ...githubSteps.slice(0, step + 1).map(([, url]) => url),
+    ]);
+  });
+}
 
 test('a rejected JPEG still allows text from the same sender', async t => {
   const upstream = stubExternal(t);
@@ -317,6 +452,26 @@ const savedText = { ok: true, number: 7, screenshot: 'failed' };
 const savedImage = { ...savedText, screenshot: 'attached' };
 const sendImage = (body = imageBody(jpegs.wide), env = testEnv) => worker.fetch(req({ body, ct: imageCT }), env);
 const retryText = (id, env = testEnv) => worker.fetch(req({ body: textFields, ct: `application/json; submission=${id}` }), env);
+
+test('GitHub 307 with a success body during receipt lookup stops the retry before a new issue', async t => {
+  const destination = 'https://redirect.example/';
+  const upstream = stubExternal(t, undefined, (url, options) => {
+    if (url === `${repo}/issues`) return new Response(null, { status: 500 });
+    if (url.startsWith(`${repo}/issues?`)) return options.redirect === 'manual'
+      ? Response.json([], { status: 307, headers: { Location: destination } })
+      : globalThis.fetch(destination, options);
+  });
+  const image = imageBody(jpegs.wide);
+  assert.equal((await worker.fetch(req({ body: image, ct: imageCT }), testEnv)).status, 502);
+  const retry = await retryText(image.id);
+  assert.equal(retry.status, 502);
+  assert.equal((await retry.json()).ok, false);
+  assert.equal(testEnv.LIMITER.receipt(image.id)?.ok, false);
+  const urls = upstream.calls.map(call => call.arguments[0]);
+  assert.deepEqual(urls.slice(0, 3), [checkUrl, `${repo}/issues`, checkUrl]);
+  assert.ok(urls[3].startsWith(`${repo}/issues?`));
+  assert.equal(urls.length, 4);
+});
 const calledUrls = upstream => upstream.calls.map(call => call.arguments[0]);
 const issueWrites = upstream => upstream.calls.filter(call => call.arguments[0] === `${repo}/issues`);
 const issueLookup = url => url.startsWith(`${repo}/issues?`);

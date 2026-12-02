@@ -428,6 +428,47 @@ caught. The checklist records 21 PASS, 0 FAIL and 2 N/A. Ready for review
 on PR #4. Live GitHub issue visibility, Cloudflare runtime behavior and
 private release access remain unverified.
 
+## 19. Relay image submission and CPU — verified offline, live gate open
+
+From main `9590b32`. Reproduce the failed v6 image gate offline, retain
+validation and private delivery, and measure near-cap CPU. PR #5 is separate.
+
+**Close-out:** The 255,865-byte regression reproduces main's 502 before
+GitHub receives a request under the deployed compatibility rules. Manual
+redirects restore the attachment path under those rules and retain exact
+status checks. Both the smoke and worst-case text bodies fit GitHub limits.
+Live runtime confirmation remains pending.
+
+The 300-sample cap-size warm P99 fell from 13.29 to 7.70 ms on the
+fallback and from 13.39 to 7.50 ms with native V8. The 6.21 ms target
+was not consistent across runs and the cold proxy exceeded 10 ms.
+JPEG and envelope caps and private delivery checks still pass.
+
+Unit passed 77 vs 77. Relay passed 86 vs 76, with all 86 passing on both
+decode paths. Playwright finished with 445 passing, including one retry,
+and the same five skips as main. The final failing-name sets were empty.
+Syntax and size checks passed. The security checklist records 12 PASS,
+0 FAIL and 2 N/A. The largest initial design was 219,528 of 220,000
+bytes. Ready for PR review. The live relay remains on the rolled-back v4.
+
+**PR #6 fix round 1.** At `f0f3e5c`, the Tester confirmed the offline
+reproduction and found gaps in JPEG marker and GitHub 307 coverage. The
+live status endpoint reports v4. Cover the surviving major mutants, update
+the relay and runbook to v7, and remeasure CPU on an unpadded near-cap JPEG.
+
+**Round 1 close-out.** Both decoders reject corrupt JPEG markers and junk
+inside fill. All seven DO GitHub steps reject a 307 with a success-shaped
+body. All four requested mutants failed on both decoders. Relay and runbook
+status now expect v7. Unit passed 77 vs 77, relay 90 vs 76 on both decoder
+paths, and Playwright 445 passed with five skips and no retries, matching
+main. No new failing names. Syntax, size and dependency checks passed.
+Security checklist: 12 PASS, 0 FAIL, 2 N/A.
+
+On an unpadded 261,240-byte JPEG, median warm P99 across three runs was
+6.085 ms with atob and 5.67 ms with native V8. Cold first-request P99 was
+22.61 and 14.26 ms, respectively. The 6.21 ms warm target varied across
+runs. Free-tier CPU and private attachment delivery remain live gates.
+
 ## Parking lot
 - Pointer-following light on glass cards (cut per the plan's cut order).
 - Real shared storage so every visitor sees the same calendar (needs a hosting answer).
