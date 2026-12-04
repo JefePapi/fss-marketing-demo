@@ -20,13 +20,14 @@ async function sendEvent(page, title, outside = false) {
   await stepTwo(page);
   await at(page, 'f-title').fill(title);
   if (outside) {
-    await at(page, 'f-facilityId').selectOption({label:'Outside organization (not an FSS activity)'});
+    await at(page, 'f-facilityId').selectOption({label:'Outside organization'});
     await expect(at(page, 'activity-info')).toHaveCount(0);
     await expect(at(page, 'f-areaId')).toHaveCount(0);
     await at(page, 'btn-next').click();
     await expect(at(page, 'f-org-err')).toHaveText('Enter your organization name.');
     await expect(at(page, 'f-org')).toBeFocused();
     await expect(at(page, 'f-title')).toHaveValue(title);
+    await expect(at(page, 'f-org')).toHaveAttribute('maxlength', '80');
     await at(page, 'f-org').fill(org);
   }
   await at(page, 'btn-next').click();
@@ -229,6 +230,12 @@ test('Staff tools still work on an outside request, in Done, and when merging', 
   await at(page, 'confirm-yes').click();
   await expect(at(page, 'staff-request-id')).toHaveText(seed(106));
   await expect(at(page, 'thread')).toContainText('sample.txt');
+  await expect(at(page, 'facts')).toContainText(org);
+  await expect(page.getByText('Outside customer', {exact:true})).toBeVisible();
+  await page.goto('./#/staff?team=all&show=all');
+  await at(page, 'queue-facility').selectOption(OUTSIDE);
+  await expect(card(page, seed(106))).toContainText(org);
+  await expect(card(page, seed(106))).toContainText('Outside customer');
 });
 
 test('Staff can still edit, attach and collaborate on an existing finished request', async ({page}) => {
@@ -267,10 +274,20 @@ for (const theme of ['a','a-light','b','c','current']) {
     await stepTwo(page);
     await at(page, 'f-facilityId').selectOption(OUTSIDE);
     await targetsFit(page.locator('#f-facilityId, #f-org'));
+    const labelFits = await at(page, 'f-facilityId').evaluate(select => {
+      const style = getComputedStyle(select);
+      const canvas = document.createElement('canvas').getContext('2d');
+      canvas.font = style.font;
+      const text = select.selectedOptions[0].textContent;
+      const space = select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 24;
+      return canvas.measureText(text).width <= space;
+    });
+    expect(labelFits).toBe(true);
     await page.goto('./#/other');
     await at(page, 'o-kind-print').check();
     await page.locator('label:has(#f-sizes-A4)').click();
     await targetsFit(page.locator('label:has(#o-kind-print), #o-org, #o-qty-a4, #o-inHand'));
+    await expect(at(page, 'o-org')).toHaveAttribute('maxlength', '80');
     await page.goto('./#/calendar?view=list&readonly=1');
     await expect(at(page, 'shared-mock-note')).toBeVisible();
     await targetsFit(at(page, 'filter-section'));
@@ -281,3 +298,108 @@ for (const theme of ['a','a-light','b','c','current']) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width);
   });
 }
+
+test('Unrelated localStorage keys leave the calendar DOM in place', async ({page}) => {
+  await page.goto('./#/calendar?view=list&readonly=1');
+  await expect(at(page, 'calendar-body')).toBeVisible();
+  const redraw = await at(page, 'calendar-body').evaluate(el => {
+    dispatchEvent(new StorageEvent('storage', {key:'mktdemo.prefs', storageArea:localStorage}));
+    return el !== document.getElementById('calendar-body');
+  });
+  expect(redraw).toBe(false);
+});
+
+test('The request key in sessionStorage leaves the calendar DOM in place', async ({page}) => {
+  await page.goto('./#/calendar?view=list&readonly=1');
+  await expect(at(page, 'calendar-body')).toBeVisible();
+  const redraw = await at(page, 'calendar-body').evaluate(el => {
+    dispatchEvent(new StorageEvent('storage', {key:'mktdemo.v1', storageArea:sessionStorage}));
+    return el !== document.getElementById('calendar-body');
+  });
+  expect(redraw).toBe(false);
+});
+
+test('Calendar refresh leaves the detail open through private edits, a change, malformed data and removal', async ({page, context}) => {
+  const id = seed(106);
+  const writer = await context.newPage();
+  await writer.goto('./#/staff/' + id);
+  await expect(at(writer, 'staff-request-id')).toHaveText(id);
+  await page.goto('./#/calendar?view=list&readonly=1');
+  await event(page, id).click();
+  const detail = at(page, 'event-detail');
+  await expect(detail).toBeVisible();
+  await detail.evaluate(el => { window.originalDetail = el; });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+
+  // Wait for the actual cross-tab refresh even if the visible calendar data did not change.
+  const body = await at(page, 'calendar-body').elementHandle();
+  await at(writer, 'req-priority').selectOption('critical');
+  await expect.poll(() => body.evaluate(el => el.isConnected)).toBe(false);
+  await expect(detail).toBeVisible();
+  await expect(at(page, 'event-detail-note')).toBeHidden();
+
+  // Calendar notes change the event without changing its detail fields.
+  await at(writer, 'cal-notes').fill('Sample calendar note');
+  await at(writer, 'cal-notes').blur();
+  await expect(at(page, 'event-detail-note')).toHaveText('This event was updated.');
+
+  await at(writer, 'cal-status').selectOption('cancelled');
+  await at(writer, 'cal-reason').fill('Sample cancellation for calendar detail');
+  await at(writer, 'cal-cancel-confirm').click();
+  await expect(detail).toContainText('Sample cancellation for calendar detail');
+  await expect(at(page, 'event-detail-note')).toHaveText('This event was updated.');
+  await expect(at(page, 'sheet-close')).toBeFocused();
+
+  const saved = await writer.evaluate(() => localStorage.getItem('mktdemo.v1'));
+  const previousBody = await at(page, 'calendar-body').elementHandle();
+  await writer.evaluate(saved => localStorage.setItem('mktdemo.v1', JSON.stringify({...JSON.parse(saved), requests:[null]})), saved);
+  await expect.poll(() => previousBody.evaluate(el => el.isConnected)).toBe(false);
+  await expect(detail).toContainText('Sample cancellation for calendar detail');
+  expect(errors).toEqual([]);
+
+  await writer.evaluate(({id, saved}) => {
+    const data = JSON.parse(saved);
+    data.requests = data.requests.filter(r => r.id !== id);
+    localStorage.setItem('mktdemo.v1', JSON.stringify(data));
+  }, {id, saved});
+  await expect(detail).toBeVisible();
+  await expect(at(page, 'event-detail-note')).toHaveText('This event is no longer on the calendar.');
+  await expect(event(page, id)).toHaveCount(0);
+  expect(await detail.evaluate(el => el === window.originalDetail)).toBe(true);
+  await at(page, 'sheet-close').click();
+  await expect(page.locator('#app h1')).toBeFocused();
+});
+
+for (const [module, route] of [['calendar', 'calendar?readonly=1'], ['other', 'other']]) {
+  test('Lazy ' + module + ' failure shows the retry message and the demo shell', async ({page}) => {
+    await page.route('**/js/lazy/' + module + '.js', route => route.fulfill({status:404}));
+    await page.goto('./#/' + route);
+    await expect(page.getByRole('button', {name:'Page could not load. Try again', exact:true})).toBeVisible();
+    await expect(at(page, 'demo-banner')).toBeVisible();
+    await expect(at(page, 'site-footer')).toBeVisible();
+  });
+}
+
+test('Ribbon Glass outside note meets AA on the rendered hero gradient', async ({page}) => {
+  await page.goto('./?theme=c#/');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'c');
+  const note = at(page, 'outside-note');
+  await expect(note).toBeVisible();
+  const contrast = await note.evaluate(el => {
+    const channels = rgb => rgb.match(/\d+/g).map(Number);
+    const luminance = rgb => channels(rgb).reduce((sum, channel, i) => {
+      const s = channel / 255;
+      return sum + [0.2126, 0.7152, 0.0722][i] *
+        (s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4);
+    }, 0);
+    const ratio = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    const style = getComputedStyle(el);
+    const stops = getComputedStyle(el.closest('.hero')).backgroundImage.match(/rgb\([^)]+\)/g);
+    const foreground = luminance(style.color);
+    return stops.map(stop => ratio(foreground, luminance(stop)));
+  });
+  expect(contrast).toHaveLength(2);
+  expect(Math.min(...contrast)).toBeGreaterThanOrEqual(4.5);
+  console.log('Ribbon Glass gradient contrasts:', contrast.map(value => value.toFixed(2)).join(', '));
+});

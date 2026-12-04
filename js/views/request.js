@@ -1,6 +1,6 @@
 // The one request form: four short steps.
 import { h, field, input, textarea, select, chips, facts, page } from '../ui.js';
-import { OUTSIDE, OUTSIDE_SECTION, isOutside, activities, facility, eventArea, eventFacilityName, SERVICES, svc, TEAMS, SIZES, SOCIAL_KINDS, AF_CONNECT, OLD_FORMS, LEAD_DAYS } from '../config.js';
+import { OUTSIDE, OUTSIDE_SECTION, ORG_MAX_LENGTH, cleanOrganization, isOutside, activities, facility, eventArea, eventFacilityName, SERVICES, svc, TEAMS, SIZES, SOCIAL_KINDS, AF_CONNECT, OLD_FORMS, LEAD_DAYS } from '../config.js';
 import { leadTime, ymd, fmtDM, fmtDate, dateText, timeText, newJob, diffDays, isYmd } from '../model.js';
 import { themeStepArt } from '../theme.js';
 import * as store from '../store.js';
@@ -54,7 +54,7 @@ export function eventFields(d, o) {
   function drawOrg() {
     org.hidden = !isOutside(d);
     org.replaceChildren(...(org.hidden ? [] : [field('f-org', 'Name of your organization',
-      input('f-org', 'text', d.org, set('org'), { required:true, maxlength:80 }), o.errs.org)]));
+      input('f-org', 'text', d.org, set('org'), { required:true, maxlength:ORG_MAX_LENGTH }), o.errs.org)]));
   }
   drawOrg();
   const info=h('div',{id:'activity-info-wrap','aria-live':'polite'});
@@ -76,7 +76,7 @@ export function eventFields(d, o) {
   drawNote();
   const e = o.errs;
   return [
-    field('f-facilityId', 'Which facility or activity?', select('f-facilityId',[['', 'Choose one'], ...activities().filter(f=>!f.archived || f.id===d.facilityId).map(f => [f.id, f.name+(f.archived?' (archived)':'')]), [OUTSIDE, 'Outside organization (not an FSS activity)']], d.facilityId, set('facilityId')), e.facilityId),
+    field('f-facilityId', 'Which facility or activity?', select('f-facilityId',[['', 'Choose one'], ...activities().filter(f=>!f.archived || f.id===d.facilityId).map(f => [f.id, f.name+(f.archived?' (archived)':'')]), [OUTSIDE, 'Outside organization']], d.facilityId, set('facilityId')), e.facilityId),
     org, areas, o.info && info,
     field('f-title', 'What is it called?', input('f-title', 'text', d.title, set('title'), { maxlength: 80, autocomplete: 'off' }), e.title),
     field('f-description', 'What is happening?', textarea('f-description', d.description, set('description'), { maxlength: 600 }), e.description, 'A few sentences is plenty.'),
@@ -99,7 +99,11 @@ export function eventFields(d, o) {
 export function validateEvent(d, today, allowPast) {
   const e = {};
   if (!d.facilityId) e.facilityId = 'Choose a facility.';
-  if (isOutside(d) && !d.org?.trim()) e.org = 'Enter your organization name.';
+  if (isOutside(d)) {
+    const org = cleanOrganization(d.org);
+    if (!org) e.org = 'Enter your organization name.';
+    else if (org.length > ORG_MAX_LENGTH) e.org = `Use at most ${ORG_MAX_LENGTH} characters.`;
+  }
   if (!d.title.trim()) e.title = 'Give it a name.';
   if (!d.description.trim()) e.description = 'Tell us what is happening.';
   if (!isYmd(d.date)) e.date = 'Choose the day.';
@@ -119,7 +123,7 @@ export function validateEvent(d, today, allowPast) {
 }
 
 export const eventFromDraft = d => ({
-  ...(isOutside(d) && {org:d.org.trim()}),
+  ...(isOutside(d) && {org:cleanOrganization(d.org).slice(0, ORG_MAX_LENGTH).replace(/[\uD800-\uDBFF]$/u, '').trimEnd()}),
   facilityId: d.facilityId, areaId: eventArea(d)?.id || '', areaName: eventArea(d)?.name || '', section: isOutside(d) ? OUTSIDE_SECTION : facility(d.facilityId).section, title: d.title.trim(), description: d.description.trim(),
   date: d.date, endDate: d.multi && d.endDate > d.date ? d.endDate : '', allDay: !!d.allDay,
   start: d.allDay ? '' : d.start, end: d.allDay ? '' : d.end, where: d.where.trim(), cost: d.cost.trim(),

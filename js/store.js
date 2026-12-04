@@ -75,6 +75,7 @@ export function sync() {
   externalSave = false;
   const saved = readJson('localStorage', STORE_KEY);
   if (saved?.version !== VERSION || !Array.isArray(saved.requests) || !Number.isInteger(saved.counter)) return;
+  if (saved.requests.some(request => request == null)) return;
   state = upgrade(saved);
   setActivities(state.activities);
 }

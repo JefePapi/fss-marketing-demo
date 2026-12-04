@@ -8,8 +8,9 @@ import { holidayMap } from '../seed.js';
 import { exportRows, toCSV, toXLS, toICS, download } from '../export.js';
 import * as store from '../store.js';
 
-let eventsOnly = false, lastJump = '';
+let eventsOnly = false, lastJump = '', openEvent;
 const list = s => (s || '').split(',').filter(Boolean);
+const eventFacts = ev => JSON.stringify([ev.req.event, ev.req.calendar]);
 const SVC_FILTERS = [...SERVICES.map(s => [s.id, s.short]), ['calonly', 'Calendar only']];
 
 export function calendarView(ctx) {
@@ -32,7 +33,8 @@ export function calendarView(ctx) {
     && (!f.status.length || f.status.includes(ev.status)) && (!f.section || ev.section === f.section);
   const requests = store.requests();
   const updated = lastCalendarChange(requests);
-  const events = calendarEvents(requests, win).filter(match);
+  const allEvents = calendarEvents(requests, win);
+  const events = allEvents.filter(match);
   const sections = new Map();
   for (const {section, name} of activities()) {
     if (!sections.has(section)) sections.set(section, []);
@@ -44,9 +46,9 @@ export function calendarView(ctx) {
   const byDate = {};
   for (const ev of events) (byDate[ev.date] ||= []).push(ev);
 
-  const detail = (ev, from) => {
+  const detailContent = ev => {
     const r = ev.req, e = r.event;
-    openSheet(e.title, h('div', { class: 'stack', id: 'event-detail', 'data-test': 'event-detail' },
+    return h('div', { class: 'stack' },
       h('p', { class: 'chiprow' }, pill(ev.status, CAL_STATUS[ev.status]), isOutside(e) && pill('new', 'Outside'), r.late && pill('late', 'Late request')),
       ev.status === 'cancelled' && r.calendar.cancelReason && h('p', null, 'Reason: ' + r.calendar.cancelReason),
       !isOutside(e) && h('p',{id:'event-hours'},(()=>{const a=eventActivity(e);if(!a.info)return 'No hours listed';const on=hoursOn(a.info,ev.date);return on.closed?'Closed that day: '+(on.label || 'Closed'):'Open that day: '+rangesText(on.ranges);})()),
@@ -57,8 +59,47 @@ export function calendarView(ctx) {
         ['Asked for', r.jobs.length ? r.jobs.map(j => `${svc(j.service).short}: ${JOB_STATUS[j.status]}`).join(' · ') : 'Calendar only'],
         ['Request', r.id],
       ]),
-      ctx.staff && !ro && h('a', { class: 'btn primary', href: '#/staff/' + r.id, id: 'open-request', 'data-test': 'open-request' }, 'Open request')), from);
+      ctx.staff && !ro && h('a', { class: 'btn primary', href: '#/staff/' + r.id, id: 'open-request', 'data-test': 'open-request' }, 'Open request'));
   };
+  const detail = (ev, from) => {
+    const note = h('p', {class:'note', id:'event-detail-note', role:'status', hidden:true});
+    const body = h('div', {class:'stack', id:'event-detail', 'data-test':'event-detail'}, note, detailContent(ev));
+    const returnTo = {focus: () => (document.getElementById(from.id) || document.querySelector('#app h1'))?.focus({preventScroll:true})};
+    openSheet(ev.title, body, returnTo, () => { openEvent = null; });
+    openEvent = {id:ev.id, date:ev.date, body, note, facts:eventFacts(ev)};
+  };
+  if (openEvent) {
+    const {id, date, body, note} = openEvent;
+    const updatedEvent = allEvents.find(ev => ev.id === id && ev.date === date)
+      || allEvents.find(ev => ev.id === id);
+    const title = document.getElementById('sheet-title');
+    if (!updatedEvent) {
+      if (body.lastElementChild !== note) {
+        const hadFocus = body.contains(document.activeElement);
+        body.lastElementChild.remove();
+        note.hidden = false;
+        note.textContent = 'This event is no longer on the calendar.';
+        if (hadFocus) document.getElementById('sheet-close').focus({preventScroll:true});
+      }
+    } else {
+      const content = detailContent(updatedEvent);
+      const nextFacts = eventFacts(updatedEvent);
+      const titleChanged = title.textContent !== updatedEvent.title;
+      const contentChanged = !body.lastElementChild.isEqualNode(content);
+      if (titleChanged) title.textContent = updatedEvent.title;
+      if (contentChanged) {
+        const hadFocus = body.contains(document.activeElement);
+        if (body.lastElementChild !== note) body.lastElementChild.replaceWith(content);
+        else body.append(content);
+        if (hadFocus) (body.querySelector('#open-request') || document.getElementById('sheet-close')).focus({preventScroll:true});
+      }
+      if (titleChanged || contentChanged || nextFacts !== openEvent.facts) {
+        openEvent.facts = nextFacts;
+        note.hidden = false;
+        note.textContent = 'This event was updated.';
+      }
+    }
+  }
   const evButton = (ev, cls, prefix, kids) => {
     const b = h('button', {
       type: 'button', class: cls + (ev.status === 'cancelled' ? ' cancelled' : ''), id: `${prefix}-${ev.id}-${ev.date}`,

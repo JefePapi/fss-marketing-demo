@@ -9,6 +9,8 @@ export const LEAD_DAYS = 60;
 export const OUTSIDE = '_outside';
 export const isOutside = e => e.facilityId === OUTSIDE;
 export const OUTSIDE_SECTION = 'Outside';
+export const ORG_MAX_LENGTH = 80;
+export const cleanOrganization = value => String(value ?? '').replace(/\p{Cc}/gu, '').trim();
 
 export const TEAMS = { design: 'Design', flash: 'Flash', sponsorship: 'Sponsorship', web: 'Web' };
 

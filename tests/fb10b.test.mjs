@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { activities, eventFacilityName, OUTSIDE } from '../js/config.js';
-import { history } from '../js/actions.js';
+import { history, merge } from '../js/actions.js';
 import { exportRows, requestRows, toCSV } from '../js/export.js';
 import { calendarEvents, calWindow, lastCalendarChange, newJob, reports } from '../js/model.js';
 import { matchesFacility } from '../js/queue.js';
@@ -34,6 +34,19 @@ test('Outside events require an organization, carry no FSS area, and use the sta
   assert.deepEqual(request.jobs[0].details.qty, {A4:10});
 });
 
+test('Organization validation strips controls and enforces the 80-character input cap in logic', () => {
+  const {draft} = outsideEvent();
+  const validate = org => validateEvent({...draft, org}, window.start, false).org;
+  const build = org => eventFromDraft({...draft, org}).org;
+  const limit = 'A'.repeat(80);
+  assert.equal(validate('\0\t\u0085'), 'Enter your organization name.');
+  assert.equal(validate(limit + '\u0007'), undefined);
+  assert.equal(validate(limit + 'B'), 'Use at most 80 characters.');
+  assert.equal(build(limit + 'B'), limit);
+  assert.equal(build(' Club\u0007\u007f\u0085 Name '), 'Club Name');
+  assert.equal(build('A'.repeat(79) + '😀'), 'A'.repeat(79));
+});
+
 test('Calendar and report derive outside rows and request CSV neutralizes organization formulas', () => {
   const {request} = outsideEvent();
   const print = {...request, kind:'other', id:'print-only'};
@@ -49,6 +62,22 @@ test('Calendar and report derive outside rows and request CSV neutralizes organi
   assert.equal(row.cells.length, 19);
   assert.ok(toCSV(requestRows(rows)).includes("'=Sample <b>Club</b>"));
   assert.deepEqual(reports(rows, now).facility.find(([name]) => name === 'Outside customers'), ['Outside customers', 2]);
+});
+
+test('Merging keeps outside names in either direction and preserves the surviving event facts', () => {
+  const {request:outside} = outsideEvent();
+  const fss = {...first(), id:'fss'};
+  const fssFacts = {...fss.event};
+  merge(outside, fss, [outside, fss]);
+  assert.deepEqual(fss.event, fssFacts);
+  assert.deepEqual(fss.mergedOutsideOrgs, [outside.event.org]);
+  assert.equal(matchesFacility(fss, OUTSIDE), true);
+  assert.equal(matchesFacility(fss, fss.event.facilityId), true);
+  const target = {...outsideEvent().request, id:'outside-target'};
+  const outsideFacts = {...target.event};
+  merge(fss, target, [fss, target]);
+  assert.deepEqual(target.event, outsideFacts);
+  assert.deepEqual(target.mergedOutsideOrgs || [], []);
 });
 
 test('Calendar last change uses the calendar edit and ignores later non-event or private history', () => {

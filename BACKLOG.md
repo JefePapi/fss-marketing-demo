@@ -555,8 +555,9 @@ Security checklist 13 PASS, 0 FAIL, 2 N/A. Ready for independent re-review.
 
 ## 21. Feedback #10 PR B — rolling calendar and outside customers
 
-Base `12a7d91`. Demo-only items 5 and 8. Production Pages serves the
-main app module byte for byte. The calendar already derives its events
+Originally based on `12a7d91`, rebased onto PR #7 at `7af60ad` for
+round 1. Demo-only items 5 and 8. Production Pages serves the main app
+module byte for byte. The calendar already derives its events
 from requests and exports the sheet columns. This item adds a same-browser
 sharing mock and outside intake through the existing forms.
 
@@ -573,8 +574,20 @@ formats, size and registry audit passed. Security checklist records
 13 PASS, 0 FAIL, 2 N/A. Relay is byte-identical to PR A. Reset, storage
 lifetime and backups are unchanged. Ready for independent PR review.
 
+In PR #8 round 1, open calendar details stay open during a valid
+localStorage refresh and show a note for changes or removal. Both forms
+cap organization names at 80 characters and strip control characters.
+Staff can still find the organization and Outside badge after a merge.
+The facility choice fits at 390 px and Ribbon Glass contrast is at least
+11.26:1. Unit 88, relay 90, Playwright 584 with the same five skips, and
+standalone Firefox 69. All PR #7 round-1 tests pass. The largest initial
+design is 192,138 of 220,000 bytes. Security checklist 13 PASS, 0 FAIL,
+2 N/A. Ready for independent re-review.
+
 Real shared calendar access and repeating events are Phase 2 questions.
-Shared storage with backup and restore comes first in that phase.
+Shared storage with backup and restore comes first in that phase. Calendar
+CSV/XLS/ICS organization and Outside labeling, and stale-tab overwrites,
+are also Phase 2 items.
 
 ## Parking lot
 - Pointer-following light on glass cards (cut per the plan's cut order).

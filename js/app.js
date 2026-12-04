@@ -202,7 +202,6 @@ drawMotion();
 window.addEventListener('storage', event => {
   if (store.flagExternalSave(event) && parse().parts[0] === 'calendar') {
     store.sync();
-    if ($('event-detail')) closeSheet();
     render();
   }
 });

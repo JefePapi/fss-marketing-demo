@@ -1,4 +1,4 @@
-import { STAFF } from './config.js';
+import { STAFF, isOutside } from './config.js';
 export const openLane = j => !['done','declined'].includes(j.status);
 export function setLaneStatus(job, status, now = new Date()) {
   const wasOpen = openLane(job);
@@ -52,6 +52,10 @@ export function merge(source,target,requests) {
   }
   target.thread.push(...source.thread.map(t=>({...t,...(t.jobId ? {jobId:jobIds.get(t.jobId)} : {})})));
   target.collaborators = [...new Set([...(target.collaborators || []), ...(source.collaborators || [])])];
+  const outsideOrgs = new Set([...(target.mergedOutsideOrgs || []), ...(source.mergedOutsideOrgs || [])]);
+  if (source.event?.org && isOutside(source.event)) outsideOrgs.add(source.event.org);
+  outsideOrgs.delete(target.event?.org);
+  if (outsideOrgs.size || target.mergedOutsideOrgs) target.mergedOutsideOrgs = [...outsideOrgs];
   target.newReply=!!(target.newReply || source.newReply);
   (target.files ||= []).push(...source.files || []); (target.outbox ||= []).push(...source.outbox || []);
   const links = new Set([...(target.related || []),...(source.related || [])]); links.delete(source.id); links.delete(target.id); target.related = [...links];

@@ -65,6 +65,7 @@ export function staffRequest(ctx) {
         h('button', { class: 'btn', type: 'button', id: 'facts-edit', 'data-test': 'facts-edit', onclick: () => { ui.editing = true; ui.draft = draftFromEvent(e); ui.contact={...req.requester,phone:req.requester.phone || '',cc:(req.cc || []).join(', ')}; ui.errs = {}; ctx.refresh(); } }, 'Edit facts')),
       facts([
         [isOutside(e) ? 'Organization' : 'Facility', isOutside(e) ? eventFacilityName(e) : req.kind === 'other' ? '' : `${eventFacilityName(e)} (${e.section})`], ['Day', req.kind === 'other' ? 'No event' : dateText(e)], ['Time', req.kind === 'other' ? '' : timeText(e)], ['Where', e.where],
+        ['Merged outside organizations', req.mergedOutsideOrgs?.join(', ')],
         ['What', e.description], ['Cost', e.cost], ['Expected', e.estAttendance], ['Joint event', e.joint ? 'Yes' : 'No'],
         ['Sign-up needed', e.signup ? 'Yes' : 'No'], ['On AF Connect', AF_CONNECT[e.afConnect]],
         ['Requester', `${req.requester.name} — ${req.requester.email}${req.requester.phone ? ' — ' + req.requester.phone : ''}`],
@@ -245,7 +246,7 @@ export function staffRequest(ctx) {
       h('h1', { tabindex: '-1' }, e.title),
       h('p', { class: 'row wrap' },
         h('span', { id: 'overall-status', 'data-test': 'overall-status' }, pill(overall, OVERALL[overall])),
-        isOutside(e) && pill('new', 'Outside customer'),
+        (isOutside(e) || req.mergedOutsideOrgs?.length > 0) && pill('new', 'Outside customer'),
         req.late && pill('late', 'Late request'), cal.status === 'cancelled' && pill('cancelled', 'Cancelled'),
         n > 1 && h('button', { class: 'chipbtn', type: 'button', id: 'old-way', 'data-test': 'old-way', 'aria-expanded': String(!!ui.chip), onclick: () => { ui.chip = !ui.chip; ctx.refresh(); } },
           `Old way: ${n} separate tickets`)),

@@ -13,12 +13,12 @@ Intended address: `https://jefepapi.github.io/fss-marketing-demo/` (GitHub Pages
 4. **See it as staff (demo):** one request, a lane per service, each with its own status and owner.
 5. **Calendar:** the event is already on the rolling 12-month calendar. Nobody typed it into Excel.
 6. **Download → Rolling Calendar (.csv):** the sheet's own 16 column headers, plus STATUS, TYPE and REQUEST # at the far right.
-7. **Copy link for Teams:** open the read-only calendar in another tab of this browser to see request changes as they happen.
+7. **Copy link for Teams:** open the read-only calendar in another tab of this browser to see request changes as they happen. An open event stays open and shows a note if its details change or it leaves the calendar.
 8. **Non-event work:** Home → Something that isn't an event → website change, Flash notice, or printing or design.
-9. **Outside customers:** start the same event request and choose Outside organization. For non-event print work, enter the optional organization name.
-9. **Files and updates:** attach sample files, download the original bytes, add Cc, send messages, close/reopen, print, and find your requests by email.
-10. **Staff work:** priority and due filters, auto-assignment, On hold, saved replies, contact edits, move/add parts, related requests, merge duplicates, request CSV and reports.
-11. **Email preview and log:** simulated receipts, assignment, replies, completion, reminders and re-send. **Demo: nothing is sent.**
+9. **Outside customers:** start the same event request and choose Outside organization. For non-event print work, enter the optional organization name. Both forms limit the name to 80 characters and remove control characters.
+10. **Files and updates:** attach sample files, download the original bytes, add Cc, send messages, close/reopen, print, and find your requests by email.
+11. **Staff work:** priority and due filters, auto-assignment, On hold, saved replies, contact edits, move/add parts, related requests, merge duplicates, request CSV and reports.
+12. **Email preview and log:** simulated receipts, assignment, replies, completion, reminders and re-send. **Demo: nothing is sent.**
 
 ### Areas
 
@@ -995,17 +995,17 @@ Totals **13 PASS, 0 FAIL, 2 N/A**.
 |---|---|---|
 | Login and permission guards | PASS | Existing staff and manager routing is intact. The read-only calendar omits staff controls and the staff request link. |
 | Packages | PASS | The package manifest and lockfile match PR A. Browser tests use the locked Playwright 1.65.1 and existing browser binaries. |
-| Dependency audit | PASS | The registry audit reported zero vulnerabilities across all three locked development dependencies. |
+| Dependency audit | PASS | The round-1 full and production-only registry audits reported zero vulnerabilities. |
 | Secrets and sample data | PASS | New fixtures use made-up organizations and example.com addresses. No credentials or real data were added. |
 | Outbound data | PASS | Calendar sync reads the existing request data in localStorage. The share URL carries view settings. The lazy views load same-origin site scripts. Feedback retains the existing external service path. |
-| Typed text | PASS | Organization names are DOM text via `h()`. The browser test submits a name with literal HTML markup and checks that it stays text. |
+| Typed text | PASS | Both intake paths strip control characters and cap organization names at 80 characters. Browser tests confirm literal markup stays text through submission and merge. |
 | CSV formula neutralization | PASS | The existing CSV writer escapes organization cells. A unit test checks a formula-like organization name. |
 | File formats | PASS | Tests check legacy JSON, attachment bytes, CSV, XLS and ICS. The calendar export headers, including the space in `DAY ` and spelling of `ON AF CONNCET APP?`, match the existing format. Syntax and UTF-8 checks pass. |
 | CSP, CORS and Turnstile | PASS | The HTML entry points and `relay/` match PR A byte for byte. |
 | Artwork and official marks | PASS | The five designs retain their existing local artwork. |
 | Search indexing | PASS | HTML noindex directives and robots.txt match PR A. |
 | Demo labels and hooks | PASS | Browser checks cover the demo banner, unofficial footer, read-only mock note and existing controls. |
-| Browser data and Reset | PASS | Sync reads the existing request key. Reset, storage lifetime and backups match PR A. Legacy data loads without organization or calendar-edit fields. |
+| Browser data and Reset | PASS | Calendar refresh accepts only `mktdemo.v1` events from localStorage. A snapshot with a null request leaves the last valid data visible. Legacy data still loads. Reset, storage lifetime and backups match PR A. |
 | Production data | N/A | Production inspection read the public app module and GitHub base refs. |
 | Real email delivery | N/A | Request email uses the local simulated email log. |
 

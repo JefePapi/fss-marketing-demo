@@ -1,6 +1,6 @@
 import { h,page,field,input,textarea } from '../ui.js';
 import { botTrap, jobDetails, printQuestions } from '../views/request.js';
-import { OUTSIDE } from '../config.js';
+import { OUTSIDE, ORG_MAX_LENGTH, cleanOrganization } from '../config.js';
 import { filePicker, filesPending } from '../files.js';
 import { emailOK, received, defaultFlash } from '../actions.js';
 import { newJob } from '../model.js';
@@ -9,7 +9,12 @@ let d = null;
 export function otherView(ctx) {
   if(!d) d={kind:'web',name:'',email:'',phone:'',title:'',text:'',url:'',old:'',new:'',website:'',files:[],org:'',sizes:[],qty:{},inHand:''};
   const errors=h('div',{class:'err',role:'status'}), extra=h('div',{class:'stack'});
-  const control=(key,label,area=false) => field('o-'+key,label,(area?textarea:((id,v,cb)=>input(id,'text',v,cb)))('o-'+key,d[key],e=>{d[key]=e.target.value;}));
+  const control = (key, label, area = false) => {
+    const id = 'o-' + key;
+    const change = e => { d[key] = e.target.value; };
+    return field(id, label, area ? textarea(id, d[key], change)
+      : input(id, 'text', d[key], change, {maxlength: key === 'org' ? ORG_MAX_LENGTH : null}));
+  };
   const draw=()=> { extra.replaceChildren(...(d.kind==='web' ? [control('url','Page address'),control('old','Old text',true),control('new','New text',true)] : d.kind==='print' ? [...printQuestions(d, 'o'),control('org','Organization, if outside FSS')] : [])); }; draw();
   return page(h('form',{class:'surface stack',onsubmit:e=>e.preventDefault()},
     h('h1',null,"Something that isn't an event"),h('p',{class:'note'},'Demo: use made-up details. Nothing leaves this browser.'),
@@ -20,9 +25,10 @@ export function otherView(ctx) {
       if(filesPending()) return;
       if(d.website) { errors.replaceChildren(h('p',{id:'send-refused'},'Something went wrong. Please try again.'));return; }
       if(!d.name.trim() || !emailOK(d.email) || !d.title.trim() || !d.text.trim() || (d.kind==='web' && ['url','old','new'].some(k=>!d[k].trim()))) {errors.textContent='Complete every required field and use an email like name@example.com.';return;}
+      const org = d.kind === 'print' ? cleanOrganization(d.org) : '';
+      if (org.length > ORG_MAX_LENGTH) {errors.textContent = `Use at most ${ORG_MAX_LENGTH} characters for your organization name.`;return;}
       ev.target.disabled=true;
       const at=new Date().toISOString();
-      const org=d.kind==='print' ? d.org.trim() : '';
       const details=d.kind==='web' ? {url:d.url,old:d.old,new:d.new} : d.kind==='print' ? jobDetails('print',d) : {flashSection:defaultFlash('')};
       const req=store.add({kind:'other',submittedAt:at,requester:{name:d.name,email:d.email,phone:d.phone},cc:[],files:[...d.files],outbox:[],priority:'medium',
         event:{title:d.title,description:d.text,facilityId:org ? OUTSIDE : '',...(org && {org}),section:'',date:'',where:'',cost:''},calendar:{status:'notconfirmed'},
