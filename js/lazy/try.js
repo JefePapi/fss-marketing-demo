@@ -1,6 +1,6 @@
 import { h, page } from '../ui.js';
-import { STAFF, MANAGERS, TEAMS } from '../config.js';
-import { FIRST_SEED } from '../seed.js';
+import { STAFF, MANAGERS, TEAMS, STORAGE_LIMIT } from '../config.js';
+import { addedRequests, trialDataCard } from './trial-data.js';
 import * as store from '../store.js';
 
 function choose(ctx, side) {
@@ -52,7 +52,7 @@ function paths(staff, status, sample) {
     ['Working together', [
       ['Take a flyers part, add a helper under Collaborators, and change Priority.', 'Open the request', staff, 'design'],
       ['Open one of the duplicate practice requests and merge it into the other in the Tools section.', 'All requests', all, 'lead'],
-      ['Open the merged request and try moving a part to a related request.', 'All requests', all, 'lead'],
+      ['Open the merged request and try moving a part to a different service.', 'All requests', all, 'lead'],
     ]],
     ['Finding finished work and exporting', [
       ['Find a finished request under Done and look for its history.', 'Done requests', done, 'lead'],
@@ -78,7 +78,7 @@ function paths(staff, status, sample) {
 }
 
 export function tryView(ctx) {
-  const latest = store.requests().findLast(r => Number(r.id.split('-').at(-1)) >= FIRST_SEED + 36 && !r.practice);
+  const latest = addedRequests(store.requests()).at(-1);
   const staff = '#/staff/' + encodeURIComponent(latest?.id || store.exampleId());
   const status = '#/status/' + encodeURIComponent(latest?.id || store.exampleId());
   const sample = '#/staff/' + encodeURIComponent(store.exampleId());
@@ -119,6 +119,8 @@ export function tryView(ctx) {
         role('Marketing lead (all teams)', all, 'lead'),
         role('Activity manager (hours)', '#/manager', 'hours'))),
     walkthroughs,
+    h('p', {class:'note', id:'storage-limit-note'}, STORAGE_LIMIT),
+    trialDataCard(ctx),
     h('section', {class:'surface stack'}, h('h2', null, 'What is pretend here'),
       h('p', null, 'Mail (demo) stands in for email and the role switch stands in for logins. A calendar link shows the data in whichever browser opens it. Sample attachments stay here and are never uploaded.')));
 }

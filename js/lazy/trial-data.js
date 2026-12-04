@@ -1,0 +1,170 @@
+import { h, confirmSheet, toast } from '../ui.js';
+import { activities, VERSION, CAL_STATUS, JOB_STATUS, SIZES, TEAMS, svc } from '../config.js';
+import { fmtStamp, isYmd, parseYmd, ymd } from '../model.js';
+import { buildSeeds, FIRST_SEED } from '../seed.js';
+import { download } from '../export.js';
+import * as store from '../store.js';
+
+export const MAX_TRIAL_BYTES = 2 * 1024 * 1024;
+const format = 'mktdemo-trial';
+const refused = 'That file is not a saved copy from this demo. Nothing was changed.';
+const firstAdded = FIRST_SEED + buildSeeds().length;
+const serial = id => Number(id.split('-').at(-1));
+export const addedRequests = requests => requests.filter(request => serial(request.id) >= firstAdded);
+const countLabel = n => n + (n === 1 ? ' request' : ' requests');
+
+const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const text = value => typeof value === 'string';
+const integer = value => Number.isSafeInteger(value) && value >= 0;
+const date = value => text(value) && isYmd(value) && ymd(parseYmd(value)) === value;
+const day = value => value === '' || date(value);
+const stamp = value => text(value) && /^\d{4}-\d{2}-\d{2}T/.test(value) && Number.isFinite(Date.parse(value));
+const time = value => text(value) && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+const timeOrBlank = value => value === '' || time(value);
+const reqId = value => text(value) && /^MKT-\d{2}-\d{4,9}$/.test(value);
+const slug = value => text(value) && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
+const jobId = value => text(value) && /^j[1-9]\d*$/.test(value);
+const flag = value => typeof value === 'boolean';
+const oneOf = (...values) => value => values.includes(value);
+const nullable = check => value => value === null || check(value);
+const list = check => value => Array.isArray(value) && value.every(check);
+const texts = list(text);
+const uniqueBy = (rows, key) => new Set(rows.map(row => row[key])).size === rows.length;
+
+function shape(required, optional = {}) {
+  return value => record(value) &&
+    Object.entries(required).every(([key, check]) => Object.hasOwn(value, key) && check(value[key])) &&
+    Object.keys(value).every(key => Object.hasOwn(required, key) ||
+      Object.hasOwn(optional, key) && optional[key](value[key]));
+}
+
+const attachments = list(shape({name:text, size:integer, type:text}));
+const entry = shape({at:stamp, who:text, text});
+const contact = shape({name:text, email:text}, {phone:text});
+const event = shape({title:text, description:text, facilityId:text, section:text, date:day, where:text, cost:text}, {
+  org:text, areaId:text, areaName:text, endDate:day, allDay:flag, start:timeOrBlank, end:timeOrBlank,
+  estAttendance:nullable(Number.isFinite), actualAttendance:nullable(Number.isFinite), joint:flag, signup:flag, afConnect:text,
+});
+const calendarStatus = oneOf(...Object.keys(CAL_STATUS));
+const jobStatus = oneOf(...Object.keys(JOB_STATUS));
+const calendar = shape({status:calendarStatus}, {cancelReason:text, type:text, notes:text});
+const details = shape({}, {
+  sizes:list(oneOf(...SIZES)), qty:shape({}, Object.fromEntries(SIZES.map(size => [size, integer]))), inHand:day,
+  kinds:texts, breakEven:value => text(value) || Number.isFinite(value), cash:text, items:text,
+  page:text, url:text, old:text, new:text, flashSection:text,
+});
+const lane = shape({id:jobId, service:value => text(value) && !!svc(value), team:oneOf(...Object.keys(TEAMS)),
+  status:jobStatus, owner:nullable(text), due:day, details}, {declineReason:text, finishedAt:stamp});
+const message = shape({at:stamp, author:text, role:oneOf('staff', 'requester'), kind:oneOf('reply', 'note'), text},
+  {jobId, files:attachments});
+const email = shape({at:stamp, trigger:text, to:texts, cc:texts, subject:text}, {teams:texts, body:text, readBy:texts});
+const withdrawn = shape({at:stamp, reason:text, snapshot:shape({
+  jobs:list(shape({id:jobId, status:jobStatus, declineReason:text})), calendar:shape({status:calendarStatus, cancelReason:text}),
+})});
+const requestShape = shape({id:reqId, requester:contact, event, calendar, submittedAt:stamp, jobs:list(lane),
+  thread:list(message), log:list(entry)}, {
+  kind:oneOf('event', 'other'), openedBy:nullable(text), late:flag, cc:texts, files:attachments, outbox:list(email),
+  priority:oneOf('low', 'medium', 'high', 'critical'), newReply:flag, calendarUpdatedAt:stamp, collaborators:texts,
+  withdrawn, mergedInto:reqId, mergedOutsideOrgs:texts, related:list(reqId), practice:flag,
+});
+const request = row => requestShape(row) && (row.kind === 'other' ? row.event.date === '' : date(row.event.date)) &&
+  uniqueBy(row.jobs, 'id') && row.jobs.every(job => svc(job.service).team === job.team);
+
+const ranges = list(value => Array.isArray(value) && value.length === 2 && value.every(time));
+const week = value => Array.isArray(value) && value.length === 7 && value.every(ranges);
+const closures = list(shape({id:text, date, label:text, closed:flag, ranges}, {to:day}));
+const info = shape({week, closures, phone:text, notes:text}, {
+  location:text, description:text, email:text, specials:list(shape({id:text, title:text, from:date, to:day, text})),
+});
+const history = list(shape({at:stamp, by:text, role:oneOf('manager', 'marketing'), hours:flag, changes:texts}));
+const activity = shape({id:slug, name:text, section:text, archived:flag, managers:texts, info,
+  updated:shape({at:value => value === '' || stamp(value), by:text}), history,
+  areas:list(shape({id:slug, name:text, info})),
+});
+const snapshot = shape({
+  format:oneOf(format), version:oneOf(VERSION), savedAt:stamp, counter:integer,
+  requests:list(request), activities:list(activity),
+});
+
+export function readTrial(name, size, source) {
+  if (!/\.json$/i.test(name) || !size || size > MAX_TRIAL_BYTES) return null;
+  let data;
+  try { data = JSON.parse(source); } catch { return null; }
+  if (!snapshot(data) || !uniqueBy(data.requests, 'id') || !uniqueBy(data.activities, 'id') ||
+      data.requests.length < firstAdded - FIRST_SEED || data.counter < firstAdded || data.counter >= 1e9 ||
+      data.requests.some(row => serial(row.id) < FIRST_SEED || data.counter <= serial(row.id))) return null;
+  const byId = new Map(data.requests.map(row => [row.id, row]));
+  for (const row of data.requests) {
+    const seen = new Set([row.id]);
+    let target = row.mergedInto;
+    while (target) {
+      if (seen.has(target) || !byId.has(target)) return null;
+      seen.add(target);
+      target = byId.get(target).mergedInto;
+    }
+  }
+  return data;
+}
+
+export function trialCopy(requests, activityRows, counter, now = new Date()) {
+  const metadata = files => files?.map(({name, size, type}) => ({name, size, type}));
+  return {format, version:VERSION, savedAt:now.toISOString(), counter, activities:activityRows,
+    requests:requests.map(row => ({...row, files:metadata(row.files),
+      thread:row.thread.map(message => ({...message, files:metadata(message.files)}))})),
+  };
+}
+
+function saveWork() {
+  const now = new Date();
+  const data = trialCopy(store.requests(), activities(), store.nextCounter(), now);
+  const bytes = JSON.stringify(data);
+  if (new Blob([bytes]).size > MAX_TRIAL_BYTES) {
+    toast('This saved copy is too big to load back. The limit is 2 MB.');
+    return;
+  }
+  download('marketing-demo-' + ymd(now) + '.json', 'application/json', bytes);
+}
+
+export function confirmReset(from, reset) {
+  const count = addedRequests(store.requests()).length;
+  confirmSheet(`Reset the demo? This clears ${countLabel(count)} you added, edits to sample work and activities, attachments, and feedback saved in this browser.`,
+    'Yes, reset the demo', reset, from,
+    h('button', {class:'btn', type:'button', id:'reset-save-first', onclick:saveWork}, 'Save a copy first'));
+}
+
+export function trialDataCard(ctx) {
+  const status = h('p', {class:'note', role:'status', hidden:true});
+  const say = message => { status.textContent = message; status.hidden = false; };
+  const button = h('button', {class:'btn', type:'button', id:'trial-load', onclick:() => picker.click()}, 'Load saved work');
+  const picker = h('input', {type:'file', accept:'.json,application/json', hidden:true, onchange: async () => {
+    const file = picker.files[0];
+    picker.value = '';
+    if (!file) return;
+    let data;
+    if (/\.json$/i.test(file.name) && file.size <= MAX_TRIAL_BYTES) {
+      try { data = readTrial(file.name, file.size, await file.text()); } catch { /* Unreadable file. */ }
+    }
+    if (!button.isConnected) return;
+    if (!data) return say(refused);
+    status.hidden = true;
+    const {requests, activities:rows, counter, version} = data;
+    const count = addedRequests(requests).length;
+    confirmSheet(`Load the copy saved ${fmtStamp(data.savedAt)} with ${countLabel(count)} you added? This replaces the requests and activities in this browser.`,
+      'Yes, load saved work', async () => {
+        if (!await store.replaceTrial({requests, activities:rows, counter, version})) {
+          return say('This browser could not load the copy. Nothing was changed. Please try again.');
+        }
+        toast('Saved test work loaded.');
+        ctx.refresh();
+      }, button);
+  }});
+  return h('section', {class:'surface stack'},
+    h('h2', null, 'Your test work'),
+    h('p', null, 'Requests you added in this browser: ', h('strong', {id:'trial-count'}, addedRequests(store.requests()).length)),
+    h('p', null, 'Keep a copy of your requests and activities as a file. It includes attachment names only. You can load it back into this demo.'),
+    h('div', {class:'row wrap'},
+      h('button', {class:'btn', type:'button', id:'trial-save', onclick:saveWork}, 'Save my test work'),
+      button, picker,
+      h('button', {class:'btn', type:'button', id:'reset-demo', 'data-test':'reset-demo', onclick:event => ctx.resetDemo(event.currentTarget)}, 'Reset demo data')),
+    status);
+}

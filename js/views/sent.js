@@ -1,6 +1,6 @@
 // Confirmation: one number, the teams it went to, and proof it is on the calendar.
 import { h, page, copyText, toast } from '../ui.js';
-import { TEAMS, svc } from '../config.js';
+import { TEAMS, svc, STORAGE_LIMIT } from '../config.js';
 import { dateText, teamsOf } from '../model.js';
 import * as store from '../store.js';
 import { isRequesterEmail } from '../actions.js';
@@ -30,6 +30,7 @@ export function sentView(ctx) {
         h('a', { href: '#/calendar?m=' + req.event.date.slice(0, 7), id: 'sent-calendar' }, 'Open the calendar on that month')),
       h('p', { class: 'note' }, 'Receipt does not promise funding or a magazine slot.'),
       h('p', { class: 'sub' }, 'In the real system you would get one email copy. This demo sends no email.')),
+    h('p', {class:'note', id:'storage-limit-note'}, STORAGE_LIMIT),
     h('div', { class: 'row wrap' },
       h('a', { class: 'btn primary', href: '#/status/' + req.id, id: 'sent-status' }, 'Check status'),
       h('button', { class: 'btn', type: 'button', id: 'sent-staff', 'data-test': 'see-as-staff', onclick: () => { ctx.setStaff(true); ctx.go('#/staff/' + req.id); } }, 'See it as staff (demo)'),

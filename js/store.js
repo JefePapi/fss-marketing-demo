@@ -13,6 +13,10 @@ const TAB_KEY = 'mktdemo.tab-role', PENDING = 'mktdemo.pending-write';
 let writeSeq = 0, dataLocked = true, unlockedWrite = false;
 const rolePrefs = ['staff', 'role', 'actingAs'];
 
+const asideKey = STORE_KEY + '.unreadable';
+let unreadable = false;
+export const hasUnreadableCopy = () => unreadable;
+
 const feedbackKey = 'mktdemo.feedback';
 let feedbackMemory = null;
 export async function withFeedbackLock(change, key = feedbackKey) {
@@ -87,6 +91,7 @@ function storedSnapshot() {
 export function init(now = new Date(), {preview = false, resume = false} = {}) {
   const raw = storedSnapshot();
   if (!resume) {
+    unreadable = !!readJson('localStorage', asideKey);
     prefs = readJson('localStorage', PREFS_KEY) || {};
     tabPrefs = raw === null ? null : readJson('sessionStorage', TAB_KEY);
     if (!tabPrefs) {
@@ -109,7 +114,11 @@ export function init(now = new Date(), {preview = false, resume = false} = {}) {
     return;
   }
   loadSamples(now);
-  persist();
+  const backedUp = !raw || writeJson('localStorage', asideKey, raw);
+  unreadable ||= !!raw && backedUp;
+  persisted = backedUp ? raw ?? null : null;
+  if (backedUp) persist();
+  else memOnly = true;
 }
 function loadSamples(now) {
   state = fresh(now);
@@ -188,6 +197,7 @@ function persist() {
   try {
     const storage = box('localStorage');
     if (!storage) throw new Error('Storage unavailable');
+    if (persisted === null && storage.getItem(STORE_KEY)) throw new Error('Unreadable data');
     storage.setItem(STORE_KEY, raw);
     persisted = raw;
     persistedRevision = state.revision;
@@ -207,10 +217,30 @@ export function save({quiet = false} = {}) {
     return current;
   });
 }
+export const nextCounter = () => state.counter;
+
+export function replaceTrial(data) {
+  return withDataLock(() => {
+    if (syncLatest()) return false;
+    const saved = upgrade({...data, notices:[], mail:[], seq:2, revision:persistedRevision + 1});
+    const raw = JSON.stringify(saved);
+    const storage = box('localStorage');
+    try {
+      if (!storage || storage.getItem(STORE_KEY) !== persisted) return false;
+      storage.setItem(STORE_KEY, raw);
+    } catch { return false; }
+    install(raw);
+    return true;
+  });
+}
+
 export function reset(now = new Date()) {
   syncLatest();
   const revision = state?.revision;
   state = {...fresh(now), revision};
+  if (persisted === null) writeJson('localStorage', STORE_KEY, null);
+  unreadable = false;
+  writeJson('localStorage', asideKey, null);
   setActivities(state.activities); persist(); clearDraft(); clearFiles(); writeFeedback(null);
 }
 export const memoryOnly = () => memOnly;

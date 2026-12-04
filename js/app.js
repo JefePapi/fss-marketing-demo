@@ -79,11 +79,14 @@ function go(hash, replace) {
 function setStaff(on) { store.pref('staff', !!on); if(!on)store.pref('role','marketing'); }
 
 function resetDemo(from) {
-  confirmSheet('Clear everything you added in this browser?', 'Yes, reset the demo', async () => {
-    await store.withFeedbackLock(() => store.withDataLock(() => store.reset())); dropDraft(); dropActivityDraft();
-    toast('Demo data is back to the samples.');
-    if (location.hash === '#/about' || location.hash.startsWith('#/staff?') || location.hash === '#/staff') render(); else go('#/');
-  }, from);
+  import('./lazy/trial-data.js').then(({confirmReset}) => {
+    if (!from.isConnected) return;
+    confirmReset(from, async () => {
+      await store.withFeedbackLock(() => store.withDataLock(() => store.reset())); dropDraft(); dropActivityDraft();
+      toast('Demo data is back to the samples.');
+      if (['#/about','#/try','#/staff'].includes(location.hash) || location.hash.startsWith('#/staff?')) render(); else go('#/');
+    });
+  }).catch(() => toast('Reset could not open. Please try again.'));
 }
 
 function drawNav(ctx) {
@@ -165,6 +168,7 @@ async function render(opts = {}) {
   root.classList.toggle('readonly', readonly);
   $('about-link').hidden = readonly;
   $('store-note').hidden = !store.memoryOnly();
+  $('trial-data-note').hidden = readonly || !store.hasUnreadableCopy();
   drawNav(ctx);
   drawTrialBar(ctx);
   activeContext = ctx;
@@ -235,7 +239,8 @@ window.addEventListener('designerror', () => {
 const trialBar = h('div', {id:'trial-bar'});
 const staleNote = h('p', {id:'stale-note', class:'note', role:'status', hidden:true},
   'Another window changed this request. Please do your last step again.');
-$('app').before(trialBar, staleNote);
+$('app').before(trialBar, staleNote, h('p', {id:'trial-data-note', class:'note', role:'status', hidden:true},
+  'This version could not read older demo data. The old copy is kept in this browser.'));
 
 function isAreaEditor(parts) {
   return parts[0] === 'activities' && parts[2] === 'areas' &&

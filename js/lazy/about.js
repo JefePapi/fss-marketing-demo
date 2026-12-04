@@ -1,5 +1,6 @@
 import { h, page } from '../ui.js';
 import { LEAD_DAYS } from '../config.js';
+import { trialDataCard } from './trial-data.js';
 import * as store from '../store.js';
 
 export function aboutView(ctx) {
@@ -29,8 +30,5 @@ export function aboutView(ctx) {
     h('div', { class: 'surface stack' },
       h('h2', null, 'Not in this demo'),
       h('p', null, 'Real email, file uploads, accounts, repeating events, proofing rounds, hiding money fields, account administration and shared data between visitors are left out on purpose. A gap here is not a decision about the real system.')),
-    h('div', { class: 'surface stack' },
-      h('h2', null, 'Start over'),
-      h('p', null, `${store.requests().length} requests are saved in this browser.`),
-      h('button', { class: 'btn', type: 'button', id: 'reset-demo', 'data-test': 'reset-demo', onclick: e => ctx.resetDemo(e.target) }, 'Reset demo data')));
+    trialDataCard(ctx));
 }
