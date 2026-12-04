@@ -26,7 +26,7 @@ export const messages = {
 const shell = new Set([
   'Demo', '— sample data', 'Design:', 'Feedback', 'Marketing Department', '52 FSS Marketing',
   'Home', 'Request', 'Activities', 'Calendar', 'Calendar · read-only', 'Staff view (demo)',
-  'You are trying: Requester', 'Switch to Marketing', 'Switch to Requester',
+  'You are trying: Requester', 'Switch to Marketing', 'Switch to Requester', 'Mail (demo)',
   'Unofficial prototype for 52 FSS Marketing review. Not an official Air Force or government site.',
   'Changes will not be kept after you close this page.', 'About this demo', 'Pause motion', 'Play motion',
 ]);

@@ -1,6 +1,7 @@
 // Hash router and page shell. No network calls anywhere in this app.
 import { h, select, closeSheet, confirmSheet, closeConfirmation, preserveViewPosition, toast } from './ui.js';
 import { THEMES, currentTheme, setTheme, initTheme, themeStepArt, themeBrand } from './theme.js';
+import { mailFor, mailUnread } from './actions.js';
 import { initFeedbackControls } from './feedback-controls.js';
 import { STAFF, MANAGERS, TEAMS, staffName } from './config.js';
 import * as store from './store.js';
@@ -53,6 +54,7 @@ const VIEWS = {
         });
     }
   },
+  mail: lazyView(() => import('./lazy/mail.js'), 'mailView'),
   calendar: lazyView(() => import('./lazy/calendar.js'), 'calendarView'),
 };
 const $ = id => document.getElementById(id);
@@ -106,6 +108,10 @@ function drawNav(ctx) {
     ...(settings.length ? [h('div', {class:'identity-controls'}, settings)] : []), toggle);
 }
 
+function unreadMail(ctx) {
+  const person = ctx.staff ? ctx.actingAs : null;
+  return ctx.manager ? 0 : mailFor(store.requests(), person).filter(({entry}) => mailUnread(entry, person)).length;
+}
 function drawTrialBar(ctx) {
   trialBar.hidden = ctx.readonly;
   if (ctx.readonly) return trialBar.replaceChildren();
@@ -125,7 +131,9 @@ function drawTrialBar(ctx) {
   trialBar.replaceChildren(h('span', {id:'role-now'}, role),
     h('div', {class:'trial-actions'},
       h('button', {class:'btn', type:'button', id:'role-switch', onclick:switchSide},
-        ctx.staffSide ? 'Switch to Requester' : 'Switch to Marketing')));
+        ctx.staffSide ? 'Switch to Requester' : 'Switch to Marketing'),
+      h('a', {id:'nav-mail', href:'#/mail', 'aria-current':ctx.parts[0] === 'mail' ? 'page' : null},
+        'Mail (demo)', h('span', {id:'mail-count', class:'count', 'aria-label':'Unread mail'}, unreadMail(ctx)))));
 }
 
 async function render(opts = {}) {
@@ -232,7 +240,10 @@ function refreshExternal() {
   closeConfirmation();
   const {parts} = parse();
   if (['request', 'other'].includes(parts[0]) || (parts[0] === 'status' && !parts[1]) ||
-      (parts[0] === 'activities' && (parts[1] === 'new' || parts[2] === 'edit' || isAreaEditor(parts)))) return;
+      (parts[0] === 'activities' && (parts[1] === 'new' || parts[2] === 'edit' || isAreaEditor(parts)))) {
+    if ($('mail-count') && activeContext) $('mail-count').textContent = unreadMail(activeContext);
+    return;
+  }
   render({external:true});
 }
 await store.withDataLock(() => store.init());

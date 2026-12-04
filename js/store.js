@@ -105,13 +105,16 @@ const stamp = value => typeof value === 'string' && Number.isFinite(Date.parse(v
 
 function isSavedRequest(request) {
   if (!record(request)) return false;
-  const {id, event, requester, calendar, jobs, thread, log, submittedAt, calendarUpdatedAt} = request;
+  const {id, event, requester, calendar, jobs, thread, log, outbox, submittedAt, calendarUpdatedAt} = request;
   return typeof id === 'string' && stamp(submittedAt) && (!calendarUpdatedAt || stamp(calendarUpdatedAt))
     && record(event) && typeof event.title === 'string' && typeof event.date === 'string'
     && [event.endDate, event.start, event.end].every(value => value == null || typeof value === 'string')
     && record(requester) && record(calendar) && typeof calendar.status === 'string'
     && records(jobs) && jobs.every(job => svc(job.service))
-    && records(thread) && records(log);
+    && records(thread) && records(log)
+    && (outbox == null || records(outbox) && outbox.every(mail =>
+      stamp(mail.at) && typeof mail.trigger === 'string' && Array.isArray(mail.to) &&
+      Array.isArray(mail.cc) && (mail.readBy == null || Array.isArray(mail.readBy))));
 }
 
 function install(raw, now, checkRevision = false) {

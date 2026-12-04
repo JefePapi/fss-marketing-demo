@@ -1,4 +1,5 @@
 import { STAFF, isOutside } from './config.js';
+import { teamsOf } from './model.js';
 export const openLane = j => !['done','declined'].includes(j.status);
 export function setLaneStatus(job, status, now = new Date()) {
   const wasOpen = openLane(job);
@@ -16,10 +17,30 @@ export function history(r, text, who = 'System', calendarChange = false) {
   if (calendarChange && r.kind !== 'other') r.calendarUpdatedAt = at;
 }
 const subjects = { received:'We received your request', 'opened-for-you':'Staff opened this request for you', 'staff-reply':'Marketing replied to your request', complete:'Your request is finished', 'new-work':'New work for your team', assigned:'Work assigned to you', 'requester-replied':'The requester replied', reminder:'Reminder about your work', resend:'Copy of your request receipt', withdrawn:'You closed this request' };
+const mailMessages = {
+  received: 'We saved your request and told the teams below.',
+  'opened-for-you': 'Staff opened this request for you and told the teams below.',
+  'staff-reply': 'Marketing added a reply to your request.',
+  complete: 'Every part of your request is finished.',
+  'new-work': 'Your team has a new part to work on.',
+  assigned: 'A part of this request was assigned to you.',
+  'requester-replied': 'The requester added a message to this request.',
+  reminder: 'Marketing sent a reminder about your work on this request.',
+  resend: 'Here is another copy of your receipt.',
+  withdrawn: 'Your request is closed.',
+};
+export const mailSubject = trigger => subjects[trigger] || trigger;
+export const mailMessage = trigger => mailMessages[trigger];
 const requesterTriggers = new Set(['received', 'opened-for-you', 'staff-reply', 'complete', 'resend', 'withdrawn']);
 export const isRequesterEmail = entry => requesterTriggers.has(entry.trigger);
+export function mailFor(requests, person) {
+  return requests.flatMap(request => request.mergedInto ? [] : (request.outbox || [])
+    .filter(entry => person ? !isRequesterEmail(entry) && entry.to.includes(person + '@example.com') : isRequesterEmail(entry))
+    .map(entry => ({request, entry})));
+}
+export const mailUnread = (entry, person) => !entry.readBy?.includes(person || 'requester');
 export function email(r,trigger,to,cc=[],body='') {
-  (r.outbox ||= []).push({at:new Date().toISOString(),to:Array.isArray(to)?to:[to],cc,subject:`${r.id}: ${r.event.title} — ${subjects[trigger] || trigger}`,trigger,...(body && {body})});
+  (r.outbox ||= []).push({at:new Date().toISOString(),to:Array.isArray(to)?to:[to],cc,subject:`${r.id}: ${r.event.title} — ${mailSubject(trigger)}`,trigger,...(body && {body})});
 }
 export const requesterEmail = (r,trigger,body) => email(r,trigger,r.requester.email,r.cc || [],body);
 function staffEmail(r, trigger, recipients) {
@@ -33,6 +54,7 @@ export const isMine = (request, lanes, person) =>
   (request.collaborators || []).includes(person) || lanes.some(j => j.owner === person);
 export function received(r) {
   requesterEmail(r,r.openedBy ? 'opened-for-you' : 'received');
+  r.outbox.at(-1).teams = teamsOf(r);
   r.jobs.forEach(j => teamEmail(r,j));
 }
 export function autoOwner(requests,job) {

@@ -135,7 +135,7 @@ with a ten-second timeout. [Worker setup and privacy](relay/README.md).
 - **The read-only link is a shared-calendar mock.** Open calendars update when requests change in another tab of this browser. A separate browser or device sees its own records, starting with the samples. The link carries view settings and opens a display-only mode.
 - **Outside event requests** show as Outside and start as Not confirmed. Marketing can confirm them in Staff view. Printing or design with no event goes to Design and stays off the calendar.
 - **Clearing browser data, or Reset demo data, returns to the 36 samples.**
-- **No email is sent; the email log is simulated. There are no logins.** Staff view is a switch in the header.
+- **Mail (demo) shows simulated messages for the requester side or the selected Marketing person. Opening a message marks it read for that side or person in this browser. No email is sent. There are no logins.** Staff view is a switch in the header.
 - **Files never leave the browser.** Metadata lives with the request in localStorage; original bytes live in IndexedDB (`mktdemo-files`). Max 25 per picker, 15 MB each, approved extensions printed beside the picker. Reset clears the files database. If IndexedDB fails, bytes remain in memory for this page view and a note explains that limitation. A later visit may have metadata without downloadable bytes.
 - **Status lookup asks for number and requester/Cc email. Direct `#/status/<number>` links are a demo shortcut**, including confirmation and copied staff links; they open without an email check. This is a local demo convenience, not access control.
 - **Remember my details** stores name, email, optional phone and Cc on this device only. Untick it and send to forget them. Use sample details.
@@ -177,7 +177,7 @@ js/model.js           pure: overallStatus, heskTicketCount, leadTime, calWindow,
 js/export.js          pure row builders + CSV / XLS / ICS strings, download helper
 js/ui.js              h() DOM helper, form controls, toast, sheet/popover, clipboard
 js/views/             home, request, sent, status, staff queue and activities
-js/lazy/              on-demand calendar, non-event form, staff request details, email preview, reports and feedback
+js/lazy/              on-demand calendar, non-event form, staff request details, demo mailbox, email preview, reports and feedback
 tests/                model, export and seed tests for `node --test`
 robots.txt  .nojekyll  AGENTS.md  BACKLOG.md
 ```
@@ -186,7 +186,7 @@ robots.txt  .nojekyll  AGENTS.md  BACKLOG.md
 
 `#/` · `#/request` · `#/other` · `#/sent/<number>` · `#/status` · `#/status/<number>` ·
 `#/staff` · `#/staff?team=all|design|flash|sponsorship|web&show=open|mine|unassigned|done|all|overdue|duesoon` · `#/staff/<number>` · `#/staff/reports` ·
-`#/calendar?view=month|list&m=YYYY-MM&svc=…&status=…&section=…&d=YYYY-MM-DD&readonly=1` · `#/about`
+`#/mail` · `#/calendar?view=month|list&m=YYYY-MM&svc=…&status=…&section=…&d=YYYY-MM-DD&readonly=1` · `#/about`
 
 The bare staff queue opens the acting person's team on Open. Queue URLs with an
 explicit team or view keep those selections. Done shows requests whose selected
@@ -213,6 +213,7 @@ team has finished every part. Choose a facility to narrow the list and the CSV.
 | Status page | `#status-number`, `#status-go`, `[data-test="team-line"]`, `#needs-you`, `#status-message`, `#status-send`, `#not-found` |
 | Requester reply and mock email | `#status-reply-jump`, `#reply-needs-answer`, `[data-test="email-open"]` |
 | Trial role / switch / stale save | `#trial-bar`, `#role-now`, `#role-switch`, `#stale-note` |
+| Demo mailbox | `#nav-mail`, `#mail-count`, `[data-test="mail-item"]` |
 | Staff toggle / acting as | `#staff-toggle`, `#acting-as` |
 | Queue | `#team-all|design|flash|sponsorship|web`, `#show-open|mine|unassigned|done|all`, `#queue-facility`, `#queue-search`, `#queue-more`, `[data-test="queue-card"][data-request="MKT-…"]` |
 | Staff request | `#overall-status`, `#old-way`, `#old-way-detail`, `#facts-edit`, `#facts-save` |

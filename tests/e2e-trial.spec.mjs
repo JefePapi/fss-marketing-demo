@@ -232,3 +232,74 @@ test('the trial strip fits under the header in all five designs', async ({page})
     expect(boxes.width, design).toBeLessThanOrEqual(page.viewportSize().width);
   }
 });
+
+test('demo mail carries the receipt, question, answer and finished update to the right sides', async ({page}) => {
+  const subject = trigger => page.locator(`[data-test=mail-item][data-trigger="${trigger}"]`).first();
+  const openMail = async () => {
+    await at(page, 'nav-mail').click();
+    await expect(page.getByRole('heading', {name:'Demo mailbox'})).toBeVisible();
+  };
+  await page.goto('./#/');
+  await expect(at(page, 'nav-mail')).toBeVisible();
+  await openMail();
+  await expect(at(page, 'app')).toContainText('No mail yet. Send a sample request to see your receipt here.');
+  await at(page, 'nav-request').click();
+  const id = await sendEvent(page, {title:'Sample mailbox event', services:['print','flash']});
+  await expect(at(page, 'mail-count')).toHaveText('1');
+  await openMail();
+  await subject('received').click();
+  await expect(preview(page)).toContainText('To: jordan.hale@example.com');
+  await expect(preview(page)).toContainText(id);
+  await expect(preview(page)).toContainText('Teams told: Design, Flash');
+  await expect(at(page, 'mail-count')).toHaveText('0');
+  await preview(page).getByRole('link', {name:'Open your request'}).click();
+  await expect(at(page, 'status-id')).toHaveText(id);
+
+  await at(page, 'role-switch').click();
+  await at(page, 'acting-as').selectOption('priya');
+  await expect(at(page, 'mail-count')).toHaveText('1');
+  await openMail();
+  await at(page, 'mail-everyone').click();
+  await expect(page.getByRole('heading', {name:'Email log'})).toBeVisible();
+  await at(page, 'mail-mine').click();
+  await subject('new-work').click();
+  await expect(preview(page)).toContainText('To: priya@example.com');
+  await preview(page).getByRole('link', {name:'Open the request'}).click();
+  await expect(at(page, 'staff-request-id')).toHaveText(id);
+  await lane(page, 'flash').getByRole('button', {name:'Take it'}).click();
+
+  const question = 'Can we print <b>two lines</b>?';
+  await ask(page, 'Flash magazine listing', question);
+  await at(page, 'role-switch').click();
+  await expect(at(page, 'mail-count')).toHaveText('1');
+  await openMail();
+  await subject('staff-reply').click();
+  await expect(preview(page)).toContainText(question);
+  await expect(preview(page).locator('b')).toHaveCount(0);
+  await expect(preview(page)).not.toContainText(/\bticket\b/i);
+  await preview(page).getByRole('link', {name:'Open your request'}).click();
+  await expect(at(page, 'needs-you')).toContainText(question);
+  await at(page, 'status-message').fill('Sample answer');
+  await at(page, 'status-send').click();
+  await expect(at(page, 'needs-you')).toHaveCount(0);
+  await at(page, 'role-switch').click();
+  await openMail();
+  await expect(subject('requester-replied')).toContainText('The requester replied');
+  await subject('requester-replied').click();
+  await preview(page).getByRole('link', {name:'Open the request'}).click();
+
+  await at(page, 'thread-text').fill('Sample reply without an email');
+  await at(page, 'reply-noemail').check();
+  await at(page, 'btn-reply').click();
+  await lane(page, 'print').locator('[data-test=lane-status]').selectOption('done');
+  await lane(page, 'flash').locator('[data-test=lane-status]').selectOption('done');
+  await at(page, 'role-switch').click();
+  await expect(at(page, 'mail-count')).toHaveText('1');
+  await openMail();
+  const rows = page.locator('[data-test=mail-item]');
+  await expect(rows).toHaveCount(3);
+  await expect(rows.first()).toContainText('Your request is finished');
+  await expect(at(page, 'app')).not.toContainText(/\bticket\b/i);
+  await expect(at(page, 'demo-banner')).toBeVisible();
+  await expect(at(page, 'site-footer')).toBeVisible();
+});

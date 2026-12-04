@@ -165,3 +165,9 @@ html:not([data-theme=current]) [data-test=area-today][data-open="1"] { color:var
 #trial-bar :is(button,a) { min-height:44px }
 #stale-note { margin:8px clamp(12px,3vw,48px) 0 }
 @media print { #trial-bar,#stale-note { display:none!important } }
+
+#nav-mail { display:inline-flex; align-items:center; gap:5px; white-space:nowrap; color:inherit }
+.mail-row {
+  display:block; min-height:44px; width:100%; text-align:left; color:inherit; font:inherit; cursor:pointer;
+}
+.mail-row .sub { display:block }
