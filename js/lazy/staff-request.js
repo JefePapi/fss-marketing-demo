@@ -10,7 +10,7 @@ import { eventFields, validateEvent, eventFromDraft, draftFromEvent, oldWayText 
 
 import { attachments, filePicker, filesPending } from '../files.js';
 import { emailOpen } from '../email-open.js';
-import { isRequesterEmail, resolve, merge, ccList, ccError, emailOK, requesterEmail, teamEmail, ownerEmail, autoOwner, openLane, flashSections, defaultFlash } from '../actions.js';
+import { isRequesterEmail, resolve, merge, ccList, ccError, emailOK, requesterEmail, teamEmail, ownerEmail, autoOwner, openLane, setLaneStatus, flashSections, defaultFlash } from '../actions.js';
 import { confirmSheet, copyText } from '../ui.js';
 let ui = {};
 
@@ -74,7 +74,7 @@ export function staffRequest(ctx) {
       h('div', null, h('h3', null, s.short), h('p', { class: 'sub' }, TEAMS[j.team] + ' team'), pill(j.status, JOB_STATUS[j.status]), yours(j) && pill('mine', 'Yours')),
       field('lane-status-' + j.id, 'Status', select('lane-status-' + j.id, Object.entries(JOB_STATUS), j.status, ev => {
         log(`${s.short}: status changed from ${JOB_STATUS[j.status]} to ${JOB_STATUS[ev.target.value]}`);
-        const completeBefore = req.jobs.every(x=>!openLane(x)); j.status = ev.target.value;
+        const completeBefore = req.jobs.every(x=>!openLane(x)); setLaneStatus(j, ev.target.value);
         if(!completeBefore && req.jobs.every(x=>!openLane(x))) requesterEmail(req,'complete'); commit();
       }, { 'data-test': 'lane-status', 'data-service': j.service })),
       j.status === 'declined' && field('lane-reason-' + j.id, 'Why declined? (short reason)', input('lane-reason-' + j.id, 'text', j.declineReason || '', null, {
@@ -159,7 +159,7 @@ export function staffRequest(ctx) {
     if (kind === 'reply') {
       const job = req.jobs.find(j => j.id === ui.about);
       if (ui.needsAnswer && job && job.status !== 'waiting') {
-        job.status = 'waiting';
+        setLaneStatus(job, 'waiting');
         log(svc(job.service).short + ': ' + JOB_STATUS.waiting);
       }
       if (!ui.noemail) requesterEmail(req, 'staff-reply', ui.msg.trim());

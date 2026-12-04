@@ -1,5 +1,11 @@
 import { STAFF } from './config.js';
 export const openLane = j => !['done','declined'].includes(j.status);
+export function setLaneStatus(job, status, now = new Date()) {
+  const wasOpen = openLane(job);
+  job.status = status;
+  if (openLane(job)) delete job.finishedAt;
+  else if (wasOpen) job.finishedAt = now.toISOString();
+}
 export const ccList = text => text.split(',').map(x => x.trim()).filter(Boolean);
 export const emailOK = text => /^\S+@\S+\.\S+$/.test(text);
 export const ccError = text => { const a = ccList(text); return a.length > 5 ? 'Use at most 5 email addresses.' : a.some(x => !emailOK(x)) ? 'Use emails like name@example.com, separated by commas.' : ''; };

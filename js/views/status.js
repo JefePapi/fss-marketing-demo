@@ -6,7 +6,7 @@ import * as store from '../store.js';
 import { notFound } from './home.js';
 
 import { attachments, filePicker, filesPending } from '../files.js';
-import { matchesEmail, resolve, history, requesterReplyEmail, requesterEmail, openLane } from '../actions.js';
+import { matchesEmail, resolve, history, requesterReplyEmail, requesterEmail, openLane, setLaneStatus } from '../actions.js';
 import { detailLines } from '../model.js';
 let msg = '', files = [], withdrawing = false, activeId = '';
 
@@ -46,7 +46,7 @@ export function statusView(ctx) {
           if(filesPending()) return;
           if (!msg.trim() && !files.length) return;
           req.thread.push({ at: new Date().toISOString(), author: req.requester.name, role: 'requester', kind: 'reply', text: msg.trim(), files:[...files] });
-          for(const j of req.jobs) if(j.status === 'waiting') j.status='inprogress';
+          for(const j of req.jobs) if(j.status === 'waiting') setLaneStatus(j, 'inprogress');
           history(req,'Requester replied'); req.newReply=true;
           requesterReplyEmail(req); files=[];
           msg = ''; store.save(); ctx.refresh();
@@ -96,11 +96,11 @@ export function statusView(ctx) {
       !waiting.length && composer),
     h('section',{class:'surface stack'},
       h('button',{id:'print-request',class:'btn',type:'button',onclick:()=>window.print()},'Print request'),
-      req.withdrawn ? h('button',{id:'reopen',class:'btn',type:'button',onclick:()=>{const s=req.withdrawn.snapshot;for(const j of req.jobs){const old=s.jobs.find(x=>x.id===j.id);if(old) Object.assign(j,old);}Object.assign(req.calendar,s.calendar);delete req.withdrawn;history(req,'Reopened by requester');store.save();ctx.refresh();}},'Reopen request')
+      req.withdrawn ? h('button',{id:'reopen',class:'btn',type:'button',onclick:()=>{const s=req.withdrawn.snapshot;for(const j of req.jobs){const old=s.jobs.find(x=>x.id===j.id);if(old) { setLaneStatus(j, old.status); Object.assign(j,old); }}Object.assign(req.calendar,s.calendar);delete req.withdrawn;history(req,'Reopened by requester');store.save();ctx.refresh();}},'Reopen request')
       : h('button',{id:'withdraw-open',class:'btn',type:'button',onclick:()=>{withdrawing=true;ctx.refresh();}},'I no longer need this'),
       !req.withdrawn && withdrawing && h('div',{class:'stack'},field('withdraw-reason','Reason (optional)',textarea('withdraw-reason','',null)),h('button',{id:'withdraw-confirm',class:'btn',type:'button',onclick:()=>{
         const reason=document.getElementById('withdraw-reason').value.trim(); req.withdrawn={at:new Date().toISOString(),reason,snapshot:{jobs:req.jobs.map(j=>({id:j.id,status:j.status,declineReason:j.declineReason || ''})),calendar:{status:req.calendar.status,cancelReason:req.calendar.cancelReason || ''}}};
-        req.jobs.filter(openLane).forEach(j=>{j.status='declined';j.declineReason='Withdrawn by requester';}); req.calendar.status='cancelled';req.calendar.cancelReason=reason || 'Withdrawn by requester';history(req,'Withdrawn by requester: '+reason);requesterEmail(req,'withdrawn');withdrawing=false;store.save();ctx.refresh();
+        req.jobs.filter(openLane).forEach(j=>{setLaneStatus(j, 'declined');j.declineReason='Withdrawn by requester';}); req.calendar.status='cancelled';req.calendar.cancelReason=reason || 'Withdrawn by requester';history(req,'Withdrawn by requester: '+reason);requesterEmail(req,'withdrawn');withdrawing=false;store.save();ctx.refresh();
       }},'Close this request'))),
     h('p', { class: 'note onglass' }, 'Receipt does not promise funding or a magazine slot.'));
 }
