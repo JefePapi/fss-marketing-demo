@@ -71,6 +71,22 @@ export function toast(msg) {
 // Popover on desktop, bottom sheet on phone (CSS decides). Esc, outside tap and Close all close it.
 let closeCurrent = null;
 export const closeSheet = () => { if (closeCurrent) closeCurrent(); };
+export function closeConfirmation() {
+  if (document.getElementById('confirm-yes')) closeSheet();
+}
+export function preserveViewPosition() {
+  const { id, selectionStart, selectionEnd, selectionDirection } = document.activeElement || {};
+  const { scrollX, scrollY } = window;
+  return () => {
+    const target = id && document.getElementById(id);
+    if (target) {
+      target.focus({preventScroll:true});
+      if (selectionStart != null) target.setSelectionRange?.(selectionStart, selectionEnd, selectionDirection);
+    }
+    window.scrollTo({left:scrollX, top:scrollY, behavior:'instant'});
+  };
+}
+
 export function openSheet(title, body, returnTo, onClose) {
   closeSheet();
   const close = () => {

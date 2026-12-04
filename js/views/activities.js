@@ -67,8 +67,9 @@ function areaSection(ctx,a,today) {
         edit && h('div',{class:'row wrap'},
           h('a',{class:'btn','data-test':'area-edit',href:base+area.id+'/edit'},'Edit area'),
           h('button',{type:'button',class:'btn','data-test':'area-remove',onclick:e=>confirmSheet(
-            'Remove '+area.name+'?','Remove area',()=>{
-              if(store.saveActivity(a.id,'areas',{areaId:area.id,remove:true},ctx.actor,new Date()).activity)ctx.refresh();
+            'Remove '+area.name+'?','Remove area',async()=>{
+              const result = await store.withDataLock(() => store.saveActivity(a.id,'areas',{areaId:area.id,remove:true},ctx.actor,new Date()));
+              if (result.activity) ctx.refresh();
             },e.currentTarget)},'Remove area')));
     })));
 }

@@ -8,14 +8,25 @@ import { makeId } from './model.js';
 
 const PREFS_KEY = 'mktdemo.prefs', DRAFT_KEY = 'mktdemo.draft';
 let externalSave = false;
-let state = null, memOnly = false, prefs = null, draftMem = null;
+let state = null, persisted = null, persistedRevision = 0, memOnly = false, tabPrefs = null, prefs = null, draftMem = null;
+const TAB_KEY = 'mktdemo.tab-role';
+const rolePrefs = ['staff', 'role', 'actingAs'];
 
 const feedbackKey = 'mktdemo.feedback';
 let feedbackMemory = null;
 export async function withFeedbackLock(change, key = feedbackKey) {
+  return withLock(key, change);
+}
+export function withDataLock(change) {
+  return withLock(STORE_KEY, change);
+}
+function withLock(key, change) {
+  return globalThis.navigator?.locks ? browserLock(key, change) : change();
+}
+async function browserLock(key, change) {
   let acquired = false;
   try {
-    if (globalThis.navigator?.locks) return await navigator.locks.request(key, () => {
+    return await navigator.locks.request(key, () => {
       acquired = true;
       return change();
     });
@@ -60,10 +71,28 @@ const fresh = now => {
     notices:[{id:'n1',at:entry.at,activityId:a.id,activityName:a.name,by:entry.by,changes:entry.changes,read:false}],
     mail:[{at:entry.at,trigger:'activity-updated',activityId:a.id,to:STAFF.map(s=>s.id+'@example.com'),cc:[],subject:`${a.name}: updated by ${entry.by} — would email marketing`,lines:entry.changes}]};
 };
+function storedSnapshot() {
+  try {
+    const storage = box('localStorage');
+    if (!storage) throw new Error('Storage unavailable');
+    return storage.getItem(STORE_KEY) ?? null;
+  } catch {
+    memOnly = true;
+    return undefined;
+  }
+}
 export function init(now = new Date()) {
-  const saved=readJson('localStorage',STORE_KEY);
-  state=saved && saved.version===VERSION && Array.isArray(saved.requests) && Number.isInteger(saved.counter)?upgrade(saved,now):fresh(now);
-  setActivities(state.activities);save();
+  prefs = readJson('localStorage', PREFS_KEY) || {};
+  tabPrefs = readJson('sessionStorage', TAB_KEY);
+  if (!tabPrefs) {
+    tabPrefs = Object.fromEntries(rolePrefs.map(key => [key, prefs[key]]));
+    writeJson('sessionStorage', TAB_KEY, tabPrefs);
+  }
+  const raw = storedSnapshot();
+  if (install(raw, now)) return;
+  state = fresh(now);
+  setActivities(state.activities);
+  persist();
 }
 export function flagExternalSave(event) {
   if (event.key !== STORE_KEY || event.storageArea !== box('localStorage')) return false;
@@ -85,38 +114,94 @@ function isSavedRequest(request) {
     && records(thread) && records(log);
 }
 
-export function sync() {
-  if (!externalSave) return;
-  externalSave = false;
-  const saved = readJson('localStorage', STORE_KEY);
-  if (saved?.version !== VERSION || !Array.isArray(saved.requests) || !Number.isInteger(saved.counter)) return;
-  if (!saved.requests.every(isSavedRequest)) return;
-  if ([saved.activities, saved.notices, saved.mail].some(value => value != null && !records(value))) return;
+function install(raw, now, checkRevision = false) {
+  if (!raw) return false;
+  let saved;
+  try { saved = JSON.parse(raw); }
+  catch { return false; }
+  if (saved?.version !== VERSION || !Array.isArray(saved.requests) || !Number.isInteger(saved.counter)) return false;
+  const revision = Number.isSafeInteger(saved.revision) ? saved.revision : 0;
+  if (checkRevision && revision && revision < persistedRevision) return false;
+  if (!saved.requests.every(isSavedRequest)) return false;
+  if ([saved.activities, saved.notices, saved.mail].some(value => value != null && !records(value))) return false;
   let next;
-  try { next = upgrade(saved); }
-  catch { return; }
+  try { next = upgrade(saved, now); }
+  catch { return false; }
   setActivities(next.activities);
   state = next;
+  persisted = raw;
+  persistedRevision = revision;
+  return true;
 }
-export const save = () => writeJson('localStorage', STORE_KEY, state);
-export function reset(now = new Date()) { state = fresh(now); setActivities(state.activities); save(); clearDraft(); clearFiles(); writeFeedback(null); }
+export function sync() {
+  if (!externalSave) return false;
+  externalSave = false;
+  return install(storedSnapshot());
+}
+export function syncLatest() {
+  const raw = storedSnapshot();
+  return raw !== persisted && install(raw, undefined, true);
+}
+function persist() {
+  state.revision = (Number.isSafeInteger(state.revision) ? state.revision : 0) + 1;
+  const raw = JSON.stringify(state);
+  try {
+    const storage = box('localStorage');
+    if (!storage) throw new Error('Storage unavailable');
+    storage.setItem(STORE_KEY, raw);
+    persisted = raw;
+    persistedRevision = state.revision;
+  } catch {
+    memOnly = true;
+  }
+}
+export function save({quiet = false} = {}) {
+  const edited = state;
+  return withDataLock(() => {
+    // Check inside the lock, after earlier writes from other windows can finish.
+    if (edited === state && !syncLatest()) {
+      persist();
+      return true;
+    }
+    if (!quiet) globalThis.window?.dispatchEvent(new Event('stalesave'));
+    return false;
+  });
+}
+export function reset(now = new Date()) {
+  syncLatest();
+  const revision = state?.revision;
+  state = {...fresh(now), revision};
+  setActivities(state.activities); persist(); clearDraft(); clearFiles(); writeFeedback(null);
+}
 export const memoryOnly = () => memOnly;
 export const requests = () => state.requests;
 export const find = id => state.requests.find(r => r.id === id);
 export const exampleId = () => state.requests[0].id;
 export const peekId = (now = new Date()) => makeId(state.counter, now);
-export function add(req, now = new Date()) {
-  sync();
-  const area=eventArea(req.event);
-  req.event.areaId=area?.id || '';
-  req.event.areaName=area?.name || '';
-  req.id = makeId(state.counter++, now); state.requests.push(req); save(); return req; }
+export function add(req, now = new Date(), prepare) {
+  syncLatest();
+  const area = eventArea(req.event);
+  req.event.areaId = area?.id || '';
+  req.event.areaName = area?.name || '';
+  req.id = makeId(state.counter++, now);
+  prepare?.(req);
+  state.requests.push(req);
+  persist();
+  return req;
+}
 
-// Small display preferences (staff view on/off, acting as, motion paused).
+// Windows keep their own role. Local preferences seed new windows.
 export function pref(key, value) {
-  if (!prefs) prefs = readJson('localStorage', PREFS_KEY) || {};
-  if (value === undefined) return prefs[key];
-  prefs[key] = value; writeJson('localStorage', PREFS_KEY, prefs);
+  prefs ??= readJson('localStorage', PREFS_KEY) || {};
+  const isRole = rolePrefs.includes(key);
+  if (isRole && !tabPrefs) tabPrefs = {...prefs};
+  if (value === undefined) return (isRole ? tabPrefs : prefs)[key];
+  if (isRole) {
+    tabPrefs[key] = value;
+    writeJson('sessionStorage', TAB_KEY, tabPrefs);
+  }
+  prefs = {...(readJson('localStorage', PREFS_KEY) || prefs), [key]:value};
+  writeJson('localStorage', PREFS_KEY, prefs);
 }
 
 // The half-typed form, so Back or a reload never loses typing.
@@ -130,6 +215,7 @@ export const mail = () => state.mail;
 export function readNotice(id) {state.notices.forEach(n=>{if(!id || n.id===id)n.read=true;});save();}
 // Re-check the current demo role at the write boundary, never trust a URL or actor.
 export function saveActivity(id, part, draft, actor, now = new Date()) {
+  syncLatest();
   const a=activity(id), role=pref('role') || 'marketing', manager=MANAGERS.find(m=>m.id===role);
   const ctx={staff:!!pref('staff') && !manager,staffSide:!!pref('staff'),manager};
   if(!['hours','closures','specials','details','admin','areas'].includes(part) || !canEdit(ctx,a,part) || (!a && (id!=='new' || part!=='admin')))return {blocked:true};
@@ -174,5 +260,5 @@ export function saveActivity(id, part, draft, actor, now = new Date()) {
   }
   // New row ids are allocated only after a successful save.
   for(const [key,prefix] of [['closures','c'],['specials','p']])for(const row of target.info[key])if(String(row.id).startsWith('draft-')){let next;do {next=prefix+state.seq++;} while(target.info[key].some(x=>x.id===next));row.id=next;}
-  state.notices=state.notices.slice(-100);state.mail=state.mail.slice(-100);setActivities(state.activities);save();return {activity:target};
+  state.notices=state.notices.slice(-100);state.mail=state.mail.slice(-100);setActivities(state.activities);persist();return {activity:target};
 }

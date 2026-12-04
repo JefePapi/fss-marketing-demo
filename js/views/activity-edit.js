@@ -53,8 +53,8 @@ export function activityEdit(ctx, a, part, areaId='') {
   }
   if(part==='details')body=['location','description','phone','email','notes'].map(k=>h('div',null,text('a-'+k,k==='notes'?'Notes for marketing':k[0].toUpperCase()+k.slice(1),d.info,k),['phone','email'].includes(k)&&h('p',{class:'hint'},'Demo: made-up details only')));
   if(part==='admin')body=[text('a-name','Name',d,'name'),text('a-section','Section',d,'section'),h('fieldset',{class:'stack'},h('legend',null,'Managers'),MANAGERS.map(m=>check('a-mgr-'+m.id,m.name,d.managers.includes(m.id),v=>{d.managers=d.managers.filter(id=>id!==m.id);if(v)d.managers.push(m.id);}))),check('a-archived','Archived',d.archived,v=>{d.archived=v;})];
-  function save() {
-    const result=store.saveActivity(id,part,d,ctx.actor,ctx.now);
+  async function save() {
+    const result=await store.withDataLock(() => store.saveActivity(id,part,d,ctx.actor,ctx.now));
     state.errors=result.errors || {};state.unchanged=!!result.unchanged;
     if(result.activity){state=null;toast(ctx.manager?'Saved. Marketing was notified (demo: nothing is sent).':'Saved.');ctx.go('#/activities/'+result.activity.id);return;}
     redraw();

@@ -17,11 +17,11 @@ let ui = {};
 export function staffRequest(ctx) {
   const req = resolve(store.requests(),ctx.parts[1]);
   if (!req) return notFound(ctx.parts[1], '#/staff/' + store.exampleId());
-  if(req.newReply) {req.newReply=false;store.save();}
+  if (req.newReply && !ctx.external && !document.hidden && document.hasFocus()) { req.newReply=false; store.save({quiet:true}); }
   if (ui.id !== req.id) ui = { id: req.id, editing: false, draft: null, errs: {}, chip: false, cancel: null, msg: '', files:[], noemail:false, needsAnswer:false, contact:null, about: '', add: '' };
   const who = staffName(ctx.actingAs), today = ymd(ctx.now), e = req.event, cal = req.calendar;
   const log = (text, calendarChange) => history(req, text, who, calendarChange);
-  const commit = () => { store.save(); ctx.refresh(); };
+  const commit = async () => { if (await store.save()) ctx.refresh(); };
   const overall = overallStatus(req), n = heskTicketCount(req);
 
   // Facts: typed once by the requester, shown once here.

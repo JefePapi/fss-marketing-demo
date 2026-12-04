@@ -21,7 +21,7 @@ export function otherView(ctx) {
     Object.entries({web:'A change to the website',flash:'A notice for the Flash magazine',print:'Printing or design with no event'}).map(([k,label])=>h('label',{class:'choice'},h('input',{type:'radio',name:'kind',id:'o-kind-'+k,checked:d.kind===k,onchange:()=>{d.kind=k;draw();}}),label)),
     control('name','Your name'),control('email','Your email'),control('phone','Your phone (optional; leave blank in the demo)'),control('title','Title'),control('text','What do you need?',true),extra,
     filePicker('o-files',d.files),botTrap(d.website,e=>{d.website=e.target.value;}),errors,
-    h('button',{id:'o-send',type:'button',class:'btn primary',onclick:ev=>{
+    h('button',{id:'o-send',type:'button',class:'btn primary',onclick:async ev=>{
       if(filesPending()) return;
       if(d.website) { errors.replaceChildren(h('p',{id:'send-refused'},'Something went wrong. Please try again.'));return; }
       if(!d.name.trim() || !emailOK(d.email) || !d.title.trim() || !d.text.trim() || (d.kind==='web' && ['url','old','new'].some(k=>!d[k].trim()))) {errors.textContent='Complete every required field and use an email like name@example.com.';return;}
@@ -30,9 +30,9 @@ export function otherView(ctx) {
       ev.target.disabled=true;
       const at=new Date().toISOString();
       const details=d.kind==='web' ? {url:d.url,old:d.old,new:d.new} : d.kind==='print' ? jobDetails('print',d) : {flashSection:defaultFlash('')};
-      const req=store.add({kind:'other',submittedAt:at,requester:{name:d.name,email:d.email,phone:d.phone},cc:[],files:[...d.files],outbox:[],priority:'medium',
+      const req=await store.withDataLock(() => store.add({kind:'other',submittedAt:at,requester:{name:d.name,email:d.email,phone:d.phone},cc:[],files:[...d.files],outbox:[],priority:'medium',
         event:{title:d.title,description:d.text,facilityId:org ? OUTSIDE : '',...(org && {org}),section:'',date:'',where:'',cost:''},calendar:{status:'notconfirmed'},
-        jobs:[newJob(d.kind,1,details,d.kind==='print' ? d.inHand : '')],thread:[],log:[{at,who:'System',text:'Request received'}]});
-      received(req);store.save();d=null;ctx.go('#/sent/'+req.id);
+        jobs:[newJob(d.kind,1,details,d.kind==='print' ? d.inHand : '')],thread:[],log:[{at,who:'System',text:'Request received'}]}, ctx.now, received));
+      d=null;ctx.go('#/sent/'+req.id);
     }},'Send request')));
 }

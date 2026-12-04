@@ -1,5 +1,5 @@
 // Hash router and page shell. No network calls anywhere in this app.
-import { h, select, closeSheet, confirmSheet, toast } from './ui.js';
+import { h, select, closeSheet, confirmSheet, closeConfirmation, preserveViewPosition, toast } from './ui.js';
 import { THEMES, currentTheme, setTheme, initTheme, themeStepArt, themeBrand } from './theme.js';
 import { initFeedbackControls } from './feedback-controls.js';
 import { STAFF, MANAGERS, staffName } from './config.js';
@@ -77,7 +77,7 @@ function setStaff(on) { store.pref('staff', !!on); if(!on)store.pref('role','mar
 
 function resetDemo(from) {
   confirmSheet('Clear everything you added in this browser?', 'Yes, reset the demo', async () => {
-    await store.withFeedbackLock(() => store.reset()); dropDraft(); dropActivityDraft();
+    await store.withFeedbackLock(() => store.withDataLock(() => store.reset())); dropDraft(); dropActivityDraft();
     toast('Demo data is back to the samples.');
     if (location.hash === '#/about' || location.hash.startsWith('#/staff?') || location.hash === '#/staff') render(); else go('#/');
   }, from);
@@ -114,17 +114,17 @@ async function render(opts = {}) {
   const staffSide=!readonly && !!store.pref('staff'), role=store.pref('role') || 'marketing';
   const manager=staffSide ? MANAGERS.find(m=>m.demo && m.id===role) || null : null;
   const ctx = {
-    parts: name ? parts : [], params, now: new Date(), readonly,
+    parts: name ? parts : [], params, now: new Date(), readonly, external: !!opts.external,
     staffSide, role, manager, staff:staffSide && !manager,
     actingAs: STAFF.some(s => s.id === store.pref('actingAs')) ? store.pref('actingAs') : STAFF[0].id,
     go, setStaff, resetDemo, refresh: o => render(o),
   };
   ctx.actor={name:manager?.name || staffName(ctx.actingAs),role:manager?'manager':'marketing'};
   const path = ctx.parts.join('/'), same = path === lastPath;
-  const focusId = same && document.activeElement ? document.activeElement.id : '';
-  if (!same) { store.sync(); closeSheet(); }
-  const areaEditor = name === 'activities' && parts[2] === 'areas' &&
-    (parts[3] === 'new' || parts[4] === 'edit');
+  const restore = same && opts.external && preserveViewPosition();
+  const focusId = same && document.activeElement?.id;
+  if (!same) { store.sync(); closeSheet(); staleNote.hidden = true; }
+  const areaEditor = isAreaEditor(parts);
   if (!path.includes('/edit/') && path !== 'activities/new' && !areaEditor) dropActivityDraft();
   lastPath = path;
 
@@ -148,7 +148,8 @@ async function render(opts = {}) {
     window.scrollTo(0, 0);
     const h1 = app.querySelector('h1');
     if (h1 && (opts.top || started)) h1.focus(); // not on first load: do not steal focus
-  } else if (focusId) {
+  } else if (restore) restore();
+  else if (focusId) {
     const el = $(focusId);
     if (el) el.focus();
   }
@@ -195,15 +196,40 @@ window.addEventListener('designerror', () => {
   toast('This design could not load. Please try again.');
 });
 
-store.init();
+const staleNote = h('p', {id:'stale-note', class:'note', role:'status', hidden:true},
+  'Another window changed this first. Nothing was lost. Please do your last step again.');
+$('app').before(staleNote);
+
+function isAreaEditor(parts) {
+  return parts[0] === 'activities' && parts[2] === 'areas' &&
+    (parts[3] === 'new' || parts[4] === 'edit');
+}
+function refreshExternal() {
+  closeConfirmation();
+  const {parts} = parse();
+  if (['request', 'other'].includes(parts[0]) || (parts[0] === 'status' && !parts[1]) ||
+      (parts[0] === 'activities' && (parts[1] === 'new' || parts[2] === 'edit' || isAreaEditor(parts)))) return;
+  render({external:true});
+}
+await store.withDataLock(() => store.init());
 initFeedbackControls();
 $('pause-motion').addEventListener('click', () => { store.pref('still', !store.pref('still')); drawMotion(); });
 drawMotion();
 window.addEventListener('storage', event => {
-  if (store.flagExternalSave(event) && parse().parts[0] === 'calendar') {
-    store.sync();
-    render();
-  }
+  if (!store.flagExternalSave(event)) return;
+  const changed = store.sync();
+  if (changed || parse().parts[0] === 'calendar') refreshExternal();
+});
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && store.syncLatest()) refreshExternal();
+});
+window.addEventListener('focus', () => {
+  if (activeContext?.staff && activeContext.parts[0] === 'staff' &&
+      store.find(activeContext.parts[1])?.newReply && document.hasFocus()) render();
+});
+window.addEventListener('stalesave', () => {
+  staleNote.hidden = false;
+  refreshExternal();
 });
 window.addEventListener('hashchange', () => render());
 render();

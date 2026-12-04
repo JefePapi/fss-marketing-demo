@@ -312,7 +312,7 @@ export function requestView(ctx) {
     ];
   }
 
-  const send = e => {
+  const send = async e => {
     if (sending || filesPending()) return;
     if(d.website) { errs.refused=true; return ctx.refresh(); }
     for (const s of [1, 2, 3]) {
@@ -322,15 +322,15 @@ export function requestView(ctx) {
     sending = true; e.target.disabled = true;
     const jobs = d.calOnly ? [] : SERVICES.filter(s => d.services.includes(s.id)).map((s, i) => newJob(s.id, i + 1, jobDetails(s.id, d), s.id === 'print' ? d.inHand : ''));
     const at = ctx.now.toISOString();
-    const req = store.add({
-      kind: 'event', cc: ccList(d.cc), files: [...d.files], priority:'medium', openedBy: d.bystaff && ctx.staff ? staffName(ctx.actingAs) : null, outbox: [],
+    const openedBy = d.bystaff && ctx.staff ? staffName(ctx.actingAs) : null;
+    const req = await store.withDataLock(() => store.add({
+      kind: 'event', cc: ccList(d.cc), files: [...d.files], priority:'medium', openedBy, outbox: [],
       submittedAt: at, late: leadTime(d.date, today).late,
       requester: { name: d.name.trim(), email: d.email.trim(), ...(d.phone.trim() ? { phone: d.phone.trim() } : {}) },
       event: eventFromDraft(d), calendar: { status: 'notconfirmed', cancelReason: '', type: '', notes: '' },
-      jobs, thread: [], log: [{ at, who: 'System', text: 'Request received' }],
-    }, ctx.now);
-    if(req.openedBy) req.log[0].text = 'Sent in by staff ('+req.openedBy+')';
-    received(req); store.pref('contact',d.remember ? {name:d.name,email:d.email,phone:d.phone,cc:d.cc} : null); store.save();
+      jobs, thread: [], log: [{ at, who: 'System', text: openedBy ? 'Sent in by staff (' + openedBy + ')' : 'Request received' }],
+    }, ctx.now, received));
+    store.pref('contact',d.remember ? {name:d.name,email:d.email,phone:d.phone,cc:d.cc} : null);
     d = null; errs = {}; store.clearDraft();
     ctx.go('#/sent/' + req.id);
   };

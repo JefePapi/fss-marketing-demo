@@ -1,0 +1,184 @@
+import { test, expect } from '@playwright/test';
+import { STORE_KEY } from '../js/config.js';
+
+const at = (page, id) => page.locator('#' + id);
+const card = (page, id) => page.locator(`[data-test="queue-card"][data-request="${id}"]`);
+const lane = (page, service) => page.locator(`[data-test="lane"][data-service="${service}"]`);
+const firstSample = page => page.evaluate(key => JSON.parse(localStorage.getItem(key)).requests[0].id, STORE_KEY);
+const requestData = (page, id) => page.evaluate(({key,id}) =>
+  JSON.parse(localStorage.getItem(key)).requests.find(r => r.id === id), {key:STORE_KEY,id});
+const preview = page => at(page, 'sheet');
+
+async function sendEvent(page, {title, org, services = ['print']} = {}) {
+  await at(page, 'fill-sample').click();
+  await at(page, 'btn-next').click();
+  if (title) await at(page, 'f-title').fill(title);
+  if (org) {
+    await at(page, 'f-facilityId').selectOption({label:'Outside organization'});
+    await at(page, 'f-org').fill(org);
+  }
+  await at(page, 'btn-next').click();
+  for (const service of services) await at(page, 'svc-' + service).check();
+  await at(page, 'btn-next').click();
+  await at(page, 'btn-send').click();
+  return at(page, 'confirmation-number').innerText();
+}
+
+async function ask(page, service, text) {
+  await at(page, 'thread-text').fill(text);
+  await at(page, 'thread-about').selectOption({label:service});
+  await at(page, 'reply-needs-answer').check();
+  await at(page, 'btn-reply').click();
+}
+
+async function publishSnapshot(page, form) {
+  await page.evaluate(({key, form}) => {
+    const saved = JSON.parse(localStorage.getItem(key));
+    saved.revision++;
+    saved.requests[0].event.title = 'Sample changed title';
+    if (form === 'mail') saved.mail = [1];
+    if (form === 'activities') saved.activities = [1];
+    if (form === 'notices') saved.notices = [1];
+    if (form === 'date number') saved.requests[0].submittedAt = 123;
+    if (form === 'date string') saved.requests[0].submittedAt = 'invalid date';
+    if (form === 'hours') saved.activities[0].info.week[0] = 123;
+    localStorage.setItem(key, JSON.stringify(saved));
+  }, {key:STORE_KEY, form});
+}
+
+test('two windows see your request, question and answer while preserving the draft and roles', async ({page:staff, context}) => {
+  await staff.goto('./#/');
+  const requester = await context.newPage();
+  await requester.goto('./#/');
+  await at(staff, 'staff-toggle').click();
+  await at(staff, 'team-all').click();
+  await at(requester, 'start-request').click();
+  const id = await sendEvent(requester);
+  await expect(card(staff, id)).toBeVisible();
+  expect(await at(staff, 'queue-list').locator('[data-test=queue-card]').nth(2).getAttribute('data-request')).toBe(id);
+  await card(staff, id).click();
+  await at(requester, 'sent-status').click();
+  await at(requester, 'status-message').fill('Sample note');
+  await at(requester, 'status-send').click();
+  await expect(at(staff, 'thread')).toContainText('Sample note');
+
+  const message = at(requester, 'status-message');
+  await message.fill('half');
+  const before = await message.evaluate(el => {
+    el.setSelectionRange(1, 3);
+    return scrollY;
+  });
+  await ask(staff, 'Flyers or posters', 'Which sizes?');
+  await expect(at(requester, 'needs-you')).toContainText('Which sizes?');
+  await expect(message).toHaveValue('half');
+  expect(await message.evaluate(el => [el.selectionStart, el.selectionEnd, scrollY])).toEqual([1, 3, before]);
+  await at(requester, 'status-send').click();
+  const status = lane(staff, 'print').locator('[data-test=lane-status]');
+  await expect(status).toHaveValue('inprogress');
+  await status.selectOption('done');
+  await expect.poll(async () => (await requestData(staff, id)).jobs[0].status).toBe('done');
+
+  await Promise.all([staff.reload(), requester.reload()]);
+  await expect(at(requester, 'nav-queue')).toHaveCount(0);
+  await expect(at(staff, 'nav-queue')).toBeVisible();
+  for (const page of [staff, requester]) {
+    await expect(at(page, 'app')).toContainText('Sample note');
+    await expect(at(page, 'app')).toContainText('half');
+    await expect(at(page, 'app')).toContainText('Done');
+  }
+});
+
+test('missing a storage event cannot erase a newer change to your request', async ({page:staff, context}) => {
+  await staff.addInitScript(() => {
+    window.addEventListener('storage', event => event.stopImmediatePropagation(), true);
+    document.addEventListener('visibilitychange', event => event.stopImmediatePropagation(), true);
+  });
+  await staff.goto('./#/staff');
+  const id = await firstSample(staff);
+  await staff.goto('./#/staff/' + id);
+  const requester = await context.newPage();
+  await requester.goto('./#/status/' + id);
+  await at(requester, 'status-message').fill('Sample newer reply');
+  await at(requester, 'status-send').click();
+  await expect.poll(async () => (await requestData(requester, id)).thread.at(-1)?.text).toBe('Sample newer reply');
+  await at(staff, 'req-priority').selectOption('low');
+  await expect(at(staff, 'stale-note')).toHaveText('Another window changed this first. Nothing was lost. Please do your last step again.');
+  await expect(at(staff, 'thread')).toContainText('Sample newer reply');
+  await expect(at(staff, 'req-priority')).toHaveValue('critical');
+  expect((await requestData(staff, id)).thread.at(-1)?.text).toBe('Sample newer reply');
+});
+
+for (const [mutant, forms] of [
+  ['n4', ['mail','activities','notices']],
+  ['n5', ['date number','date string']],
+  ['n9', ['hours']],
+]) {
+  test(`${mutant} rejects a whole snapshot and keeps the last good calendar`, async ({page:viewer, context}) => {
+    const errors = [];
+    viewer.on('pageerror', error => errors.push(error.message));
+    await viewer.addInitScript(() => window.addEventListener('storage', event => {
+      if (event.key === 'mktdemo.v1') window.storageEvents = (window.storageEvents || 0) + 1;
+    }));
+    await viewer.goto('./#/calendar?view=list');
+    const id = await firstSample(viewer);
+    const original = viewer.locator(`[data-test=cal-event][data-request="${id}"]`).first();
+    await expect(original).toContainText('Fall Fest 5K');
+    const writer = await context.newPage();
+    await writer.goto('./#/');
+    for (const [index, form] of forms.entries()) {
+      // Reset the writer's raw copy to the valid data before each independent variant.
+      if (index === 0) await writer.evaluate(key => { window.goodSnapshot = localStorage.getItem(key); }, STORE_KEY);
+      await writer.evaluate(key => { localStorage.setItem(key, window.goodSnapshot); }, STORE_KEY);
+      await publishSnapshot(writer, form);
+      await expect.poll(() => viewer.evaluate(() => window.storageEvents || 0)).toBe(index * 2 + 1);
+      await expect(original).toContainText('Fall Fest 5K');
+      expect(errors).toEqual([]);
+    }
+    if (mutant === 'n5') {
+      await viewer.goto('./#/staff/reports');
+      await expect(viewer.getByRole('heading', {name:'Reports'})).toBeVisible();
+      expect(errors).toEqual([]);
+    }
+  });
+}
+
+test('n7 consumes an external save once and retains later memory-only work across navigation', async ({page:editor, context}) => {
+  await editor.goto('./#/staff');
+  const id = await firstSample(editor);
+  await editor.goto('./#/staff/' + id);
+  const writer = await context.newPage();
+  await writer.goto('./#/');
+  await publishSnapshot(writer);
+  await expect(editor.getByRole('heading', {name:'Sample changed title'})).toBeVisible();
+  await editor.evaluate(key => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function(item, value) {
+      if (this === localStorage && item === key) throw new DOMException('Sample storage failure', 'QuotaExceededError');
+      return setItem.call(this, item, value);
+    };
+  }, STORE_KEY);
+  await at(editor, 'req-priority').selectOption('low');
+  await expect(at(editor, 'store-note')).toBeVisible();
+  expect((await requestData(editor, id)).priority).toBe('critical');
+  await at(editor, 'nav-queue').click();
+  await card(editor, id).click();
+  await expect(at(editor, 'req-priority')).toHaveValue('low');
+});
+
+test('n10 strips invisible print organization names before classifying a request', async ({page}) => {
+  for (const [index, org] of ['\u200B','\u2028\u2029'].entries()) {
+    await page.goto('./#/other');
+    await at(page, 'o-kind-print').check();
+    await at(page, 'o-org').fill(org);
+    await at(page, 'o-name').fill('Sample Planner');
+    await at(page, 'o-email').fill('sample@example.com');
+    await at(page, 'o-title').fill('Sample print request ' + index);
+    await at(page, 'o-text').fill('Sample print details.');
+    await at(page, 'o-send').click();
+    const id = await at(page, 'confirmation-number').innerText();
+    expect((await requestData(page, id)).event.facilityId).toBe('');
+  }
+  await at(page, 'staff-toggle').click();
+  await at(page, 'queue-facility').selectOption({label:'Outside customers'});
+  await expect(at(page, 'queue-list').locator('[data-test=queue-card]')).toHaveCount(0);
+});
