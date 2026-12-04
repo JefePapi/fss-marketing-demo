@@ -1,3 +1,4 @@
+import { LEAD_DAYS } from '../config.js';
 import { h, page } from '../ui.js';
 import { THEMES, currentTheme, setTheme, themeHero, themeIcon, themeArrow } from '../theme.js';
 
@@ -44,9 +45,9 @@ function guidance() {
   const ribbon = currentTheme() === 'c';
   return h('section', {id:'before-you-send', class:currentTheme() === 'current' ? 'surface guidance' : 'guidance'},
     h('div', {class:'guide-head'}, h('h2', null, 'Before you send'), h('small', null, 'Sample wording')),
-    ribbon && h('p', {class:'lead-time'}, h('strong', null, '60'), ' ',
+    ribbon && h('p', {class:'lead-time'}, h('strong', null, LEAD_DAYS), ' ',
       h('span', null, 'days ahead', h('small', null, 'to send your event request'))),
-    h('ul', null, !ribbon && h('li', null, 'Send events ', h('strong', null, '60 days ahead.')),
+    h('ul', null, !ribbon && h('li', null, 'Send events ', h('strong', null, LEAD_DAYS + ' days ahead.')),
       h('li', null, 'One round of changes to a proof.'), h('li', null, 'The point of contact approves the final design.')));
 }
 

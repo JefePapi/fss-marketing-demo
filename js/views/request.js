@@ -1,6 +1,6 @@
 // The one request form: four short steps.
 import { h, field, input, textarea, select, chips, facts, page } from '../ui.js';
-import { activities, facility, eventArea, eventFacilityName, SERVICES, svc, TEAMS, SIZES, SOCIAL_KINDS, AF_CONNECT, OLD_FORMS } from '../config.js';
+import { activities, facility, eventArea, eventFacilityName, SERVICES, svc, TEAMS, SIZES, SOCIAL_KINDS, AF_CONNECT, OLD_FORMS, LEAD_DAYS } from '../config.js';
 import { leadTime, ymd, fmtDM, fmtDate, dateText, timeText, newJob, diffDays, isYmd } from '../model.js';
 import { themeStepArt } from '../theme.js';
 import * as store from '../store.js';
@@ -61,7 +61,11 @@ export function eventFields(d, o) {
   const show = () => { endField.hidden = !d.multi; times.hidden = !!d.allDay; };
   show();
   const note = h('div', { id: 'lead-note', 'aria-live': 'polite' });
-  const drawNote = () => note.replaceChildren(...[o.lead && d.date ? leadNote(d.date, o.today) : null].filter(Boolean));
+  const drawNote = () => {
+    if (!o.lead) return;
+    note.replaceChildren(leadNote(d.date, o.today) ||
+      h('p', {class:'hint'}, 'Send events at least ' + LEAD_DAYS + ' days ahead. (Sample rule.)'));
+  };
   drawNote();
   const e = o.errs;
   return [

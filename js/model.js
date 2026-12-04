@@ -60,6 +60,11 @@ export function leadTime(eventDate, today, days = LEAD_DAYS) {
   return { past: diff < 0, late: diff >= 0 && diff < days, sendBy: addDays(eventDate, -days) };
 }
 
+export function submittedLeadTime(eventDate, submittedAt) {
+  const submittedDay = ymd(new Date(submittedAt));
+  return { ...leadTime(eventDate, submittedDay), days: diffDays(eventDate, submittedDay) };
+}
+
 // Rolling window: first day of this month through the last day of the 11th month after it.
 export function calWindow(now) {
   const y = now.getFullYear(), m = now.getMonth(), months = [];

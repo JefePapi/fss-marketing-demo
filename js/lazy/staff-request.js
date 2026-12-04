@@ -2,8 +2,8 @@
 import { activityBrief, eventActivity } from '../views/activities.js';
 import { hoursChangedSince } from '../hours.js';
 import { h, page, field, input, textarea, select, pill, facts } from '../ui.js';
-import { TEAMS, SERVICES, svc, STAFF, staffName, JOB_STATUS, OVERALL, CAL_STATUS, EVENT_TYPES, AF_CONNECT, facility, eventFacilityName, eventAreaName } from '../config.js';
-import { overallStatus, heskTicketCount, teamsOf, dateText, militaryTimeText as timeText, fmtDate, fmtStamp, detailLines, newJob, ymd } from '../model.js';
+import { LEAD_DAYS, TEAMS, SERVICES, svc, STAFF, staffName, JOB_STATUS, OVERALL, CAL_STATUS, EVENT_TYPES, AF_CONNECT, facility, eventFacilityName, eventAreaName } from '../config.js';
+import { overallStatus, heskTicketCount, teamsOf, dateText, militaryTimeText as timeText, fmtDate, fmtStamp, detailLines, newJob, ymd, submittedLeadTime } from '../model.js';
 import * as store from '../store.js';
 import { notFound } from '../views/home.js';
 import { eventFields, validateEvent, eventFromDraft, draftFromEvent, oldWayText } from '../views/request.js';
@@ -41,9 +41,15 @@ export function staffRequest(ctx) {
     next.actualAttendance = e.actualAttendance;
     if (next.facilityId === e.facilityId) next.section = e.section; // keep a hand-edited section code
     for (const k of Object.keys(FIELD_NAMES)) if (next[k] !== e[k]) log(`${FIELD_NAMES[k]} changed from ${show(k, e[k])} to ${show(k, next[k])}`);
+    if (req.kind !== 'other' && next.date !== e.date) {
+      const timing = submittedLeadTime(next.date, req.submittedAt);
+      req.late = timing.late;
+      log('Lead time rechecked: ' + (req.late ? 'Late request' : timing.past ? 'Event before submission' : 'On time'));
+    }
     req.event = next; ui.editing = false; ui.draft = null;
     commit();
   };
+  const leadDays = req.kind !== 'other' && submittedLeadTime(e.date, req.submittedAt).days;
   const factsCard = ui.editing
     ? h('form', { class: 'surface stack', id: 'facts-form', novalidate: true, onsubmit: ev => ev.preventDefault() },
       h('h2', null, 'Edit facts'),
@@ -63,7 +69,10 @@ export function staffRequest(ctx) {
         ['Requester', `${req.requester.name} — ${req.requester.email}${req.requester.phone ? ' — ' + req.requester.phone : ''}`],
         ['Cc',(req.cc || []).join(', ')], ['Sent in by staff',req.openedBy ? '('+req.openedBy+')' : ''],
         ['Sent in', fmtStamp(req.submittedAt)],
-      ]));
+      ]),
+      req.kind !== 'other' && h('p', {id:'lead-fact', class:'sub'},
+        'Sent ' + Math.abs(leadDays) + (Math.abs(leadDays) === 1 ? ' day ' : ' days ') +
+        (leadDays < 0 ? 'after' : 'before') + ' the event. Sample rule: ' + LEAD_DAYS + '.'));
 
   // Lanes: one per service, each with its own status, owner and due date.
   const yours = j => j.owner === ctx.actingAs;
