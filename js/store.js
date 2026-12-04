@@ -83,12 +83,12 @@ function storedSnapshot() {
 }
 export function init(now = new Date()) {
   prefs = readJson('localStorage', PREFS_KEY) || {};
-  tabPrefs = readJson('sessionStorage', TAB_KEY);
+  const raw = storedSnapshot();
+  tabPrefs = raw === null ? null : readJson('sessionStorage', TAB_KEY);
   if (!tabPrefs) {
     tabPrefs = Object.fromEntries(rolePrefs.map(key => [key, prefs[key]]));
     writeJson('sessionStorage', TAB_KEY, tabPrefs);
   }
-  const raw = storedSnapshot();
   if (install(raw, now)) return;
   state = fresh(now);
   setActivities(state.activities);
