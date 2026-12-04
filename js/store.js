@@ -20,13 +20,11 @@ export async function withFeedbackLock(change, key = feedbackKey) {
 export function withDataLock(change) {
   return withLock(STORE_KEY, change);
 }
-function withLock(key, change) {
-  return globalThis.navigator?.locks ? browserLock(key, change) : change();
-}
-async function browserLock(key, change) {
+async function withLock(key, change) {
   let acquired = false;
   try {
-    return await navigator.locks.request(key, () => {
+    const locks = globalThis.navigator?.locks;
+    if (locks) return await locks.request(key, () => {
       acquired = true;
       return change();
     });
