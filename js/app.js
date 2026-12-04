@@ -256,10 +256,13 @@ function refreshExternal() {
   }
   render({external:true});
 }
+const openingStaff = parse().parts[0] === 'staff';
 let dataStarted = false, preview = false, timer;
 const dataReady = store.withDataLock(() => {
   dataStarted = true;
-  return store.init(undefined, {resume:preview});
+  const stale = store.init(undefined, {resume:preview});
+  if (!preview && openingStaff && !store.pref('staff')) setStaff(true);
+  return stale;
 });
 const ready = Promise.all([dataReady, initTheme()]);
 const deadline = new Promise(resolve => { timer = setTimeout(resolve, 1500); });
@@ -270,6 +273,7 @@ clearTimeout(timer);
 if (!dataStarted) {
   preview = true;
   store.init(undefined, {preview:true});
+  if (openingStaff && !store.pref('staff')) setStaff(true);
 }
 dataReady.then(stale => {
   if (preview) refreshExternal();

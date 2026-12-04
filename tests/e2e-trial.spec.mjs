@@ -907,3 +907,24 @@ test('an unreadable prior trial snapshot is kept and identified on screen', asyn
   await expect(at(page, 'trial-data-note')).toContainText('The old copy is kept in this browser.');
   expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key + '.unreadable')), STORE_KEY)).toBe(raw);
 });
+
+test('opening Staff before the design loads keeps the caller form in Marketing', async ({page}) => {
+  let started;
+  let release;
+  const artStarted = new Promise(resolve => { started = resolve; });
+  const waitForArt = new Promise(resolve => { release = resolve; });
+  await page.route('**/js/themes/a.js', async route => {
+    started();
+    await waitForArt;
+    await route.continue();
+  });
+  try {
+    await page.goto('./?theme=a#/staff?show=all');
+    await artStarted;
+    await page.goto('./?theme=a#/request');
+  } finally {
+    release();
+  }
+  await expect(at(page, 'role-now')).toContainText('Marketing');
+  await expect(at(page, 'f-bystaff')).toBeVisible();
+});
