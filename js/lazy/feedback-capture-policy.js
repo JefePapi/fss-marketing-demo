@@ -26,6 +26,7 @@ export const messages = {
 const shell = new Set([
   'Demo', '— sample data', 'Design:', 'Feedback', 'Marketing Department', '52 FSS Marketing',
   'Home', 'Request', 'Activities', 'Calendar', 'Calendar · read-only', 'Staff view (demo)',
+  'You are trying: Requester', 'Switch to Marketing', 'Switch to Requester',
   'Unofficial prototype for 52 FSS Marketing review. Not an official Air Force or government site.',
   'Changes will not be kept after you close this page.', 'About this demo', 'Pause motion', 'Play motion',
 ]);
@@ -156,7 +157,7 @@ function activityLabel(element, text) {
 
 export function approvedLabel(element, page, text) {
   if (!element.closest('#app'))
-    return shell.has(text) && !!element.closest('#demo-banner,.site-head,#site-footer,#feedback-open');
+    return shell.has(text) && !!element.closest('#demo-banner,.site-head,#trial-bar,#site-footer,#feedback-open');
   if (page === 'calendar' && calendarLabel(element, text)) return true;
   if (page === 'activities' && activityLabel(element, text)) return true;
   if (!page && element.matches('.hero.hud h1 > .prompt')) return text === '>';

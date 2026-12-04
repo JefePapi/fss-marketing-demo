@@ -212,6 +212,7 @@ team has finished every part. Choose a facility to narrow the list and the CSV.
 | After sending | `#sent-status`, `#sent-staff` (`data-test="see-as-staff"`), `#sent-another`, `[data-test="sent-team"]` |
 | Status page | `#status-number`, `#status-go`, `[data-test="team-line"]`, `#needs-you`, `#status-message`, `#status-send`, `#not-found` |
 | Requester reply and mock email | `#status-reply-jump`, `#reply-needs-answer`, `[data-test="email-open"]` |
+| Trial role / switch / stale save | `#trial-bar`, `#role-now`, `#role-switch`, `#stale-note` |
 | Staff toggle / acting as | `#staff-toggle`, `#acting-as` |
 | Queue | `#team-all|design|flash|sponsorship|web`, `#show-open|mine|unassigned|done|all`, `#queue-facility`, `#queue-search`, `#queue-more`, `[data-test="queue-card"][data-request="MKT-…"]` |
 | Staff request | `#overall-status`, `#old-way`, `#old-way-detail`, `#facts-edit`, `#facts-save` |

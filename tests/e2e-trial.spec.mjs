@@ -182,3 +182,53 @@ test('n10 strips invisible print organization names before classifying a request
   await at(page, 'queue-facility').selectOption({label:'Outside customers'});
   await expect(at(page, 'queue-list').locator('[data-test=queue-card]')).toHaveCount(0);
 });
+
+test('the trial strip names the roles and switches sides on the same request', async ({page}) => {
+  await page.goto('./#/');
+  await expect(at(page, 'role-now')).toHaveText('You are trying: Requester');
+  await at(page, 'role-switch').click();
+  await expect(at(page, 'role-now')).toHaveText('Marketing — Maya Chen (Design)');
+  await expect(page.getByRole('heading', {name:'Design queue'})).toBeVisible();
+  await expect(at(page, 'acting-as').locator('option[value=priya]')).toHaveText('Priya Nair — Flash');
+  await at(page, 'acting-as').selectOption('priya');
+  await expect(at(page, 'role-now')).toHaveText('Marketing — Priya Nair (Flash)');
+  await expect(page.getByRole('heading', {name:'Flash queue'})).toBeVisible();
+  const id = await firstSample(page);
+  await card(page, id).click();
+  await at(page, 'role-switch').click();
+  await expect(at(page, 'status-id')).toHaveText(id);
+  await expect(at(page, 'role-now')).toHaveText('You are trying: Requester');
+  await at(page, 'role-switch').click();
+  await expect(at(page, 'staff-request-id')).toHaveText(id);
+  await at(page, 'demo-role').selectOption('mgrA');
+  await expect(at(page, 'role-now')).toHaveText('Activity manager — Avery Lane (hours only)');
+  await at(page, 'role-switch').click();
+  await expect(at(page, 'start-request')).toBeVisible();
+  await at(page, 'role-switch').click();
+  await at(page, 'team-all').click();
+  await expect(at(page, 'role-now')).toContainText('· all teams');
+  await page.goto('./#/calendar?view=list&readonly=1');
+  await expect(at(page, 'role-switch')).toHaveCount(0);
+  await expect(at(page, 'demo-banner')).toBeVisible();
+  await expect(at(page, 'site-footer')).toBeVisible();
+});
+
+test('the trial strip fits under the header in all five designs', async ({page}) => {
+  for (const design of ['a','a-light','b','c','current']) {
+    await page.goto('./?theme=' + design + '#/staff?team=all');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', design);
+    await expect(at(page, 'role-now')).toContainText('all teams');
+    const boxes = await page.evaluate(() => {
+      const strip = document.getElementById('trial-bar').getBoundingClientRect();
+      const button = document.getElementById('role-switch').getBoundingClientRect();
+      const role = document.getElementById('role-now').getBoundingClientRect();
+      const header = document.querySelector('.site-head').getBoundingClientRect();
+      return {height:strip.height, gap:strip.top-header.bottom, button:button.height, role:role.height, width:strip.width};
+    });
+    expect(boxes.gap, design).toBeGreaterThanOrEqual(0);
+    expect(boxes.button, design).toBeGreaterThanOrEqual(44);
+    expect(boxes.role, design).toBeLessThan(30);
+    expect(boxes.height, design).toBeLessThanOrEqual(boxes.button + boxes.role + 2);
+    expect(boxes.width, design).toBeLessThanOrEqual(page.viewportSize().width);
+  }
+});
