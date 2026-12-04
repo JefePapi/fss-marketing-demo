@@ -392,17 +392,18 @@ test('Marketing can start your caller request with the existing staff box ticked
   await expect(at(page, 'f-bystaff')).toHaveCount(0);
 });
 
+async function expectTapTargets(page, selector) {
+  const links = page.locator(selector);
+  await expect(links.first()).toBeVisible();
+  expect(await links.evaluateAll(nodes => nodes.flatMap(node => {
+    const {width, height} = node.getBoundingClientRect();
+    return width >= 44 && height >= 44 ? [] : [{text:node.textContent, width, height}];
+  })), selector).toEqual([]);
+}
+
 test('Original Site links have 44-pixel tap targets at 390 pixels', async ({page}) => {
   await page.setViewportSize({width:390, height:844});
-  const targets = async (selector) => {
-    const links = page.locator(selector);
-    await expect(links.first()).toBeVisible();
-    expect(await links.evaluateAll(nodes => nodes.flatMap(node => {
-      const {width, height} = node.getBoundingClientRect();
-      return width >= 44 && height >= 44 ? [] : [{text:node.textContent, width, height}];
-    })), selector).toEqual([]);
-  };
-
+  const targets = selector => expectTapTargets(page, selector);
   await page.goto('./?theme=original#/status');
   await targets('#status-example');
   await targets('#try-link');
@@ -442,6 +443,76 @@ test('Original Site links have 44-pixel tap targets at 390 pixels', async ({page
   await targets('[data-test=email-entry] a[href^="#/staff/"]');
 });
 
+for (const width of [768, 1280]) {
+  test(`Original Site links have 44-pixel tap targets at ${width} pixels`, async ({page}) => {
+    await page.setViewportSize({width, height:900});
+    await page.goto('./?theme=original#/status');
+    await expectTapTargets(page, '#status-example');
+    await page.goto('./?theme=original#/request');
+    await at(page, 'fill-sample').click();
+    await at(page, 'btn-next').click();
+    await at(page, 'btn-next').click();
+    await at(page, 'svc-print').check();
+    await at(page, 'btn-next').click();
+    await expectTapTargets(page, '#edit-1, #edit-2, #edit-3');
+    await page.goto('./?theme=original#/staff');
+    await page.locator('[data-test=queue-card]').first().click();
+    await expectTapTargets(page, '#app a[href="#/staff"]:visible');
+    await expectTapTargets(page, '#see-as-requester');
+  });
+}
+
+test('Original Site staff jumps clear the sticky banner', async ({page}) => {
+  await page.goto('./?theme=original#/staff');
+  await page.locator('[data-test=queue-card]').first().click();
+  await expect(at(page, 'demo-banner')).toHaveCSS('position', 'sticky');
+  const tools = at(page, 'request-jump');
+  for (const [label, selector] of [
+    ['Files', '#request-files h2'],
+    ['Status and owners', '#lanes h2'],
+    ['Collaborators', '#collaborators h2'],
+    ['Reply', '#thread-text'],
+  ]) {
+    await test.step(label, async () => {
+      await tools.getByRole('button', {name:label, exact:true}).click();
+      const target = page.locator(selector);
+      await expect.poll(() => target.evaluate(node => {
+        const {top, bottom, height} = node.getBoundingClientRect();
+        const bannerBottom = document.querySelector('#demo-banner').getBoundingClientRect().bottom;
+        return height > 0 && top >= bannerBottom - 0.5 && bottom <= innerHeight;
+      }), `${label} is fully visible below the banner`).toBe(true);
+      if (label === 'Reply') await expect(target).toBeFocused();
+    });
+  }
+});
+
+for (const width of [320, 360]) {
+  test(`Original Site calendar day links fit at ${width} pixels`, async ({page}) => {
+    await page.setViewportSize({width, height:844});
+    await page.goto('./?theme=original#/calendar?readonly=1&view=month');
+    const days = page.locator('a.daybtn');
+    await expect(days.first()).toBeVisible();
+    expect(await days.count()).toBeGreaterThan(7);
+    const overlaps = await days.evaluateAll(nodes => {
+      const boxes = nodes.map(node => node.getBoundingClientRect());
+      return boxes.reduce((count, a, i) => count + boxes.slice(i + 1).filter(b =>
+        a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+      ).length, 0);
+    });
+    expect(overlaps, 'Overlapping calendar day link pairs').toBe(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  });
+}
+
+test('Original Site hides the footer About link on the read-only calendar', async ({page}) => {
+  await page.goto('./?theme=original#/calendar?readonly=1&view=month');
+  await expect(at(page, 'readonly-tag')).toBeVisible();
+  await expect(at(page, 'site-footer')).toBeVisible();
+  const about = at(page, 'about-link');
+  await expect(about).toHaveAttribute('hidden', '');
+  await expect(about).toBeHidden();
+});
+
 test('Original Site requester screens use request wording', async ({page}) => {
   const clean = async () => {
     await expect(page.locator('body')).not.toContainText(/\btickets?\b/i, {useInnerText:true});
@@ -466,7 +537,11 @@ test('Original Site requester screens use request wording', async ({page}) => {
   await expect(at(page, 'status-id')).toHaveText(id);
   await clean();
   await at(page, 'nav-mail').click();
-  await expect(page.locator('[data-test=mail-item][data-trigger=received]').first()).toBeVisible();
+  const receipt = page.locator('[data-test=mail-item][data-trigger=received]').first();
+  await expect(receipt).toBeVisible();
+  await clean();
+  await receipt.click();
+  await expect(preview(page)).toBeVisible();
   await clean();
 });
 

@@ -62,15 +62,14 @@ previews are outside the code budget. See [the #10 verification record](SWITCHER
 
 | Design | Initial bytes | Change from PR D |
 |---|---:|---:|
-| Night Wall | 200,595 | +150 |
-| Night Wall Light | 202,383 | +150 |
-| Mission Control | 200,760 | +150 |
-| Ribbon Glass | 200,351 | +150 |
-| Current (liquid glass) | 200,666 | +150 |
-| Original Site | 183,326 | New |
+| Night Wall | 202,868 | +150 |
+| Night Wall Light | 204,656 | +150 |
+| Mission Control | 203,033 | +150 |
+| Ribbon Glass | 202,624 | +150 |
+| Current (liquid glass) | 202,939 | +150 |
+| Original Site | 185,843 | New |
 
-PR #11 round 1 passed 101 unit tests, 90 relay tests and 719 Playwright tests,
-including 70 Firefox passes. The five existing phone skips remain.
+PR #11 round 2. The final run recorded 101 unit, 90 relay, 804 Playwright passes with 5 skips, and 83 Firefox passes.
 
 ## Feedback
 
@@ -1101,22 +1100,22 @@ Totals **13 PASS, 0 FAIL, 2 N/A**.
 
 Totals **13 PASS, 0 FAIL, 2 N/A**.
 
-### Security checklist for MSB-13 PR E round 1 (backlog #24)
+### Security checklist for MSB-13 PR E round 2 (backlog #24)
 
 | Check | Result | Evidence |
 |---|---|---|
-| Login and permission guards | PASS | Existing staff, manager, read-only calendar and feedback guards remain in the same code. Browser checks cover those routes. |
+| Login and permission guards | PASS | Browser checks cover the existing staff, manager, read-only calendar and feedback guards. The round 2 runtime diff is Original Site CSS. |
 | Packages | PASS | The manifest and lockfile match PR D and main. Browser tests use the preinstalled Playwright copy and pinned browsers. |
 | Dependency audit | PASS | Full and production-only npm audits report zero vulnerabilities. |
 | Secrets and sample data | PASS | Browser checks use demo records and sample feedback. The preview comes from the local demo. |
-| Outbound data | PASS | Original Site loads its local stylesheet, Home module and WebP. The browser scan saw only localhost requests. |
+| Outbound data | PASS | Original Site uses local assets. The loopback repro blocked external requests. The stylesheet adds no resource references. |
 | Typed text | PASS | The existing DOM builders render content. The Original Site save and load test checks literal markup. |
 | Spreadsheet formula neutralization | PASS | Existing CSV and XLS tests exercise escaping. Export code and sheet headers match PR D. |
-| File formats | PASS | Changed text passes UTF-8 checks. JS and MJS syntax checks pass. The existing WebP and three changed PNGs decode. The export and saved-work checks pass. |
-| CSP, CORS and Turnstile | PASS | Both HTML entry points match PR D. The relay tree matches both PR D and merged main. |
-| Artwork and official marks | PASS | The theme uses the existing compass and Marketing Department wordmark. The new image depicts the styled demo Home. |
+| File formats | PASS | Changed text passes UTF-8 checks. Both refreshed PNGs decode. JS and MJS syntax, spreadsheet exports and saved-work tests pass. |
+| CSP, CORS and Turnstile | PASS | Both HTML entry points match PR D. The relay tree matches PR D and production main byte for byte. |
+| Artwork and official marks | PASS | The theme uses the existing compass, Marketing Department wordmark and local demo preview. |
 | Search indexing | PASS | HTML noindex directives and robots.txt match PR D. |
-| Demo labels and hooks | PASS | Browser checks cover the sticky banner, dock placement, print labels in all six designs, the 44 px phone targets and the Original Site keyboard ring. Stable hooks are intact. |
+| Demo labels and hooks | PASS | Browser checks cover sticky jump destinations, observed Feedback docking, print labels in six designs, target size, calendar fit and the Original Site keyboard ring. Stable hooks are intact. |
 | Browser data and capture | PASS | The draft, route and role survive theme changes. Original Site capture checks cover Home, Other, Status, Calendar, Activities and About. |
 | Production data | N/A | Production inspection used the public page and read-only GitHub refs. |
 | Real email delivery | N/A | The trial uses the simulated mailbox. |

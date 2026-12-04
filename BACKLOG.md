@@ -722,3 +722,33 @@ Initial bytes are Night Wall 200,595, Night Wall Light 202,383, Mission Control
 200,760, Ribbon Glass 200,351, Current 200,666 and Original Site 183,326.
 All six fit the 205,000 cap. README records 13 PASS, 0 FAIL and 2 N/A.
 The relay matches PR D and main.
+
+**PR #11 fix round 2 opened (2026-12-04).** Follow up on the Tester FAIL and
+refuter REFUTED at `40a8b5c`, starting from E `39e780a` over D `7e15e7c`.
+Cover staff jumps, real Feedback placement, Firefox placeholders, wider
+targets, narrow calendar links, the read-only footer and opened mail wording.
+Check the recorded suite counts and sizes at the E tip.
+
+**PR #11 fix round 2 close-out (2026-12-04).** Staff jumps clear the sticky
+banner. The live Feedback dock is covered after scrolling to the middle of
+the sample queue. Original Site meets 4.5:1 for Firefox placeholders and
+extends the 44 px target minimum to tablet and desktop. At 320 and 360 px,
+calendar links fit their cells. Tests cover requester wording while a receipt
+is open and the hidden About link on the read-only calendar.
+
+The final run recorded 101 unit, 90 relay, 804 Playwright passes with 5 skips, and 83 Firefox passes.
+Peak initial size is 204,656 bytes in Night Wall Light.
+
+| Design | Initial bytes |
+|---|---:|
+| Night Wall | 202,868 |
+| Night Wall Light | 204,656 |
+| Mission Control | 203,033 |
+| Ribbon Glass | 202,624 |
+| Current | 202,939 |
+| Original Site | 185,843 |
+
+Refreshed the two desktop Night Wall Home references for Guide wording and
+the Original Site picker thumbnail after the D rebase. Capture checks use
+the existing masks and thresholds. README records 13 PASS, 0 FAIL and
+2 N/A. Ready for independent re-review.

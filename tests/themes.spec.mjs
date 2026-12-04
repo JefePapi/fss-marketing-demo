@@ -117,23 +117,28 @@ test('Original Site keeps a visible three-pixel keyboard focus ring', async ({pa
 
 test('Original Site keeps the desktop Feedback dock inside its sticky banner', async ({page}) => {
   await page.setViewportSize({width:1280, height:900});
-  await page.goto('./?theme=original#/calendar?view=list');
-  await expect(page.locator('#agenda')).toBeVisible();
+  await page.goto('./?theme=original#/staff');
+  await expect(page.locator('[data-test=queue-card]').first()).toBeVisible();
   const banner = page.locator('#demo-banner');
   await expect(banner).toHaveCSS('position', 'sticky');
-  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+
+  // The sample queue's cards crowd the right edge halfway down the page.
+  await page.evaluate(() => scrollTo(0, (document.documentElement.scrollHeight - innerHeight) / 2));
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(100);
   await expect(banner).toBeInViewport({ratio:1});
 
-  // Exercise the fixed dock state independently of the observer's placement decision.
-  const feedback = page.locator('#feedback-open');
-  await feedback.evaluate(button => button.classList.add('docked'));
-  const box = await feedback.boundingBox();
-  const strip = await banner.boundingBox();
-  expect(box.y).toBeGreaterThanOrEqual(strip.y);
-  expect(box.y + box.height).toBeLessThanOrEqual(strip.y + strip.height);
-  expect(box.x).toBeGreaterThanOrEqual(strip.x);
-  expect(box.x + box.width).toBeLessThanOrEqual(strip.x + strip.width);
+  // Wait for live placement after scrollidle and read both boxes in the same frame.
+  await expect.poll(() => page.locator('#feedback-open').evaluate(button => {
+    const pill = button.getBoundingClientRect();
+    const strip = document.querySelector('#demo-banner').getBoundingClientRect();
+    return {
+      scrolling: document.documentElement.classList.contains('scrolling'),
+      docked: button.classList.contains('docked'),
+      insideBanner: pill.width > 0 && pill.height > 0 &&
+        pill.top >= strip.top && pill.bottom <= strip.bottom &&
+        pill.left >= strip.left && pill.right <= strip.right,
+    };
+  })).toEqual({scrolling:false, docked:true, insideBanner:true});
 });
 
 test('The Pages fallback keeps a shared design and read-only route', async ({ page }) => {
