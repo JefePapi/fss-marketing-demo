@@ -1030,7 +1030,7 @@ Totals **13 PASS, 0 FAIL, 2 N/A**.
 | Artwork and official marks | PASS | The five designs retain their existing artwork. The refreshed test PNGs show the new strip on sample screens. |
 | Search indexing | PASS | The HTML noindex directives and robots.txt match the baseline. |
 | Demo labels and hooks | PASS | Browser checks cover the shell, stable hooks, 44 px role switch, read-only calendar and printed banner and footer. |
-| Browser data and Reset | PASS | Roles and drafts stay per tab. Web Locks serialize shared writes where available, and the saved revision is checked before a write. Rejected snapshots retain the last good state. Reset still restores the samples, clears local files and feedback, and updates other tabs. |
+| Browser data and Reset | PASS | Roles and drafts stay per tab. Web Locks serialize shared writes where available, and the saved revision is checked before a write. A pending write can resume after navigation when its base snapshot is current. Rejected snapshots retain the last good state. Reset still restores the samples, clears local files and feedback, and updates other tabs. |
 | Production data | N/A | Production inspection read the public module and GitHub refs. |
 | Real email delivery | N/A | The mailbox and Email log display simulated messages in this browser. |
 

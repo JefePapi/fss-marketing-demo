@@ -433,3 +433,22 @@ test('background staff views refresh without writing and a returning tab checks 
   });
   await expect.poll(async () => (await requestData(requester, id)).newReply).toBe(false);
 });
+
+test('your reply survives navigation while the shared write lock is busy', async ({page, context}) => {
+  await page.goto('./?theme=a#/staff');
+  const id = await firstSample(page);
+  await page.goto('./?theme=a#/status/' + id);
+  const peer = await context.newPage();
+  await peer.goto('./#/');
+  await expect(at(peer, 'role-now')).toBeVisible();
+  await peer.evaluate(key => {
+    navigator.locks.request(key, () => new Promise(resolve => { window.releaseWrite = resolve; }));
+  }, STORE_KEY);
+  await expect.poll(() => peer.evaluate(() => typeof window.releaseWrite)).toBe('function');
+  try {
+    await at(page, 'status-message').fill('Sample reply while the write waits');
+    await at(page, 'status-send').click();
+    await page.goto('./#/staff/' + id);
+  } finally { await peer.evaluate(() => window.releaseWrite()); }
+  await expect(at(page, 'thread')).toContainText('Sample reply while the write waits');
+});

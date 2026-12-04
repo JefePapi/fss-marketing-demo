@@ -251,7 +251,7 @@ function refreshExternal() {
 }
 const ready = Promise.all([store.withDataLock(() => store.init()), initTheme()]);
 initFeedbackControls(ready);
-await ready;
+const [stale] = await ready;
 $('pause-motion').addEventListener('click', () => { store.pref('still', !store.pref('still')); drawMotion(); });
 drawMotion();
 window.addEventListener('storage', event => {
@@ -272,3 +272,4 @@ window.addEventListener('stalesave', () => {
 });
 window.addEventListener('hashchange', () => render());
 render();
+if (stale) staleNote.hidden = false;

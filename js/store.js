@@ -9,7 +9,8 @@ import { makeId } from './model.js';
 const PREFS_KEY = 'mktdemo.prefs', DRAFT_KEY = 'mktdemo.draft';
 let externalSave = false;
 let state = null, persisted = null, persistedRevision = 0, memOnly = false, tabPrefs = null, prefs = null, draftMem = null;
-const TAB_KEY = 'mktdemo.tab-role';
+const TAB_KEY = 'mktdemo.tab-role', PENDING = 'mktdemo.pending-write';
+let writeSeq = 0;
 const rolePrefs = ['staff', 'role', 'actingAs'];
 
 const feedbackKey = 'mktdemo.feedback';
@@ -87,7 +88,15 @@ export function init(now = new Date()) {
     tabPrefs = Object.fromEntries(rolePrefs.map(key => [key, prefs[key]]));
     writeJson('sessionStorage', TAB_KEY, tabPrefs);
   }
-  if (install(raw, now)) return;
+  const pending = readJson('sessionStorage', PENDING);
+  if (pending) writeJson('sessionStorage', PENDING, null);
+  if (install(raw, now)) {
+    if (!pending) return;
+    if (pending.base !== raw || !install(JSON.stringify(pending.next), now)) return true;
+    persisted = raw;
+    persist();
+    return;
+  }
   state = fresh(now);
   setActivities(state.activities);
   persist();
@@ -157,15 +166,14 @@ function persist() {
   }
 }
 export function save({quiet = false} = {}) {
-  const edited = state;
+  const edited = state, seq = quiet ? 0 : ++writeSeq;
+  if (seq) writeJson('sessionStorage', PENDING, {base:persisted, next:edited});
   return withDataLock(() => {
-    // Check inside the lock, after earlier writes from other windows can finish.
-    if (edited === state && !syncLatest()) {
-      persist();
-      return true;
-    }
-    if (!quiet) globalThis.window?.dispatchEvent(new Event('stalesave'));
-    return false;
+    const current = edited === state && !syncLatest();
+    if (current) persist();
+    if (seq && seq === writeSeq) writeJson('sessionStorage', PENDING, null);
+    if (!current && !quiet) globalThis.window?.dispatchEvent(new Event('stalesave'));
+    return current;
   });
 }
 export function reset(now = new Date()) {
