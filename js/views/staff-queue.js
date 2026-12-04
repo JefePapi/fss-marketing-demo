@@ -1,6 +1,6 @@
 // Staff queue: one card per request, never one per lane.
 import { h, page, field, input, pill, select } from '../ui.js';
-import { STAFF, TEAMS, OVERALL, activities, facility, JOB_STATUS, staffName } from '../config.js';
+import { OUTSIDE, isOutside, eventFacilityName, STAFF, TEAMS, OVERALL, activities, facility, JOB_STATUS, staffName } from '../config.js';
 import { overallStatus, teamsOf, fmtDay, ymd, addDays } from '../model.js';
 import * as store from '../store.js';
 
@@ -14,7 +14,7 @@ let q = '', status='any', priority='any', facilityId='';
 export function staffQueue(ctx) {
   const today=ymd(ctx.now);
   const facilities = activities().filter(activity => !activity.archived);
-  if (!facilities.some(activity => activity.id === facilityId)) facilityId = '';
+  if (facilityId !== OUTSIDE && !facilities.some(activity => activity.id === facilityId)) facilityId = '';
   const explicit = ctx.params.has('team') || ctx.params.has('show');
   const requestedTeam = ctx.params.get('team');
   const actingTeam = STAFF.find(person => person.id === ctx.actingAs).team;
@@ -48,12 +48,13 @@ export function staffQueue(ctx) {
   const card = r => {
     const overall = overallStatus(show === 'done' ? {jobs:lanes(r, team)} : r), teams = teamsOf(r).sort((a, b) => (b === team) - (a === team));
     return h('a', { class: 'card qcard', 'data-band': r.jobs[0]?.team, href: '#/staff/' + r.id, 'data-test': 'queue-card', 'data-request': r.id },
-      h('div', { class: 'qmain' }, h('span', { class: 'eyebrow' }, r.id), h('strong', null, r.event.title), h('span', { class: 'sub' }, r.kind === 'other' ? 'Non-event request' : facility(r.event.facilityId).name)),
+      h('div', { class: 'qmain' }, h('span', { class: 'eyebrow' }, r.id), h('strong', null, r.event.title), h('span', { class: 'sub' }, isOutside(r.event) ? eventFacilityName(r.event) : r.kind === 'other' ? 'Non-event request' : facility(r.event.facilityId).name)),
       h('div', { class: 'qmeta' }, h('span', null, r.kind === 'other' ? 'Non-event request' : 'Event: ' + fmtDay(r.event.date)), h('span', { class: 'sub' }, 'From: ' + r.requester.name),
         r.files?.length > 0 && h('span', {class:'sub'}, r.files.length + (r.files.length === 1 ? ' file' : ' files'))),
       h('div', { class: 'qstatus' }, pill(overall, OVERALL[overall]), ['high','critical'].includes(r.priority) && pill(r.priority,r.priority[0].toUpperCase()+r.priority.slice(1)),
         r.newReply && h('span',{'data-test':'new-reply',class:'pill'},'New reply'),
         lanes(r,team).some(j=>laneOpen(j) && j.due && j.due<today) && h('span',{'data-test':'overdue',class:'pill'},'Overdue'), r.late && pill('late', 'Late request'),
+        isOutside(r.event) && pill('new', 'Outside customer'),
         r.calendar.status === 'cancelled' && pill('cancelled', 'Cancelled')),
       h('div', { class: 'qlanes' }, teams.map(t => {
         const jobs = lanes(r, t);
@@ -68,7 +69,7 @@ export function staffQueue(ctx) {
     const needle = q.trim().toLowerCase();
     return sorted(team, view).filter(r => !needle ||
       (JSON.stringify([r.id,r.requester,r.cc,r.event,r.jobs.map(j=>j.details),r.thread.map(t=>t.text)]) +
-        ' ' + facility(r.event.facilityId).name).toLowerCase().includes(needle));
+        ' ' + (isOutside(r.event) ? eventFacilityName(r.event) : facility(r.event.facilityId).name)).toLowerCase().includes(needle));
   };
   const more = h('div');
   const draw = () => {
@@ -103,7 +104,7 @@ export function staffQueue(ctx) {
       })),
       field('queue-priority','Priority',select('queue-priority',[['any','Any priority'],...['critical','high','medium','low'].map(x=>[x,x[0].toUpperCase()+x.slice(1)])],priority,e=>{priority=e.target.value;draw();})),
       field('queue-facility', 'Facility', select('queue-facility',
-        [['', 'Any facility'], ...facilities.map(a => [a.id, a.name])],
+        [['', 'Any facility'], ...facilities.map(a => [a.id, a.name]), [OUTSIDE, 'Outside customers']],
         facilityId, e => { facilityId = e.target.value; draw(); })),
       field('queue-search', 'Search requests', input('queue-search', 'search', q, e => { q = e.target.value; draw(); }, { autocomplete: 'off' })))),
     h('div', {class:'queue-columns','aria-hidden':'true'},

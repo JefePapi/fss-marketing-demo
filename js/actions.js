@@ -10,7 +10,11 @@ export const ccList = text => text.split(',').map(x => x.trim()).filter(Boolean)
 export const emailOK = text => /^\S+@\S+\.\S+$/.test(text);
 export const ccError = text => { const a = ccList(text); return a.length > 5 ? 'Use at most 5 email addresses.' : a.some(x => !emailOK(x)) ? 'Use emails like name@example.com, separated by commas.' : ''; };
 export const matchesEmail = (r,email) => [r.requester.email,...r.cc || []].some(x => x.toLowerCase() === email.trim().toLowerCase());
-export const history = (r,text,who='System') => r.log.push({at:new Date().toISOString(),who,text});
+export function history(r, text, who = 'System', calendarChange = false) {
+  const at = new Date().toISOString();
+  r.log.push({at, who, text});
+  if (calendarChange && r.kind !== 'other') r.calendarUpdatedAt = at;
+}
 const subjects = { received:'We received your request', 'opened-for-you':'Staff opened this request for you', 'staff-reply':'Marketing replied to your request', complete:'Your request is finished', 'new-work':'New work for your team', assigned:'Work assigned to you', 'requester-replied':'The requester replied', reminder:'Reminder about your work', resend:'Copy of your request receipt', withdrawn:'You closed this request' };
 const requesterTriggers = new Set(['received', 'opened-for-you', 'staff-reply', 'complete', 'resend', 'withdrawn']);
 export const isRequesterEmail = entry => requesterTriggers.has(entry.trigger);
@@ -52,7 +56,7 @@ export function merge(source,target,requests) {
   (target.files ||= []).push(...source.files || []); (target.outbox ||= []).push(...source.outbox || []);
   const links = new Set([...(target.related || []),...(source.related || [])]); links.delete(source.id); links.delete(target.id); target.related = [...links];
   for(const r of requests) if(r.related?.includes(source.id)) r.related = [...new Set(r.related.map(id => id === source.id ? target.id : id))].filter(id => id !== r.id);
-  target.log.push(...source.log); history(target,'Merged from '+source.id); history(source,'Merged into '+target.id); source.mergedInto = target.id;
+  target.log.push(...source.log); history(target,'Merged from '+source.id,'System',true); history(source,'Merged into '+target.id,'System',true); source.mergedInto = target.id;
 }
 export const flashSections = ['Fitness','Community','Arts','Library','Outdoor','Youth','Travel','Around the base'];
 export const defaultFlash = id => ({fitness:'Fitness',library:'Library',arts:'Arts',outdoor:'Outdoor',youth:'Youth',itt:'Travel'}[id] || 'Community');

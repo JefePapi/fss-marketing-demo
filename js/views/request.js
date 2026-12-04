@@ -1,6 +1,6 @@
 // The one request form: four short steps.
 import { h, field, input, textarea, select, chips, facts, page } from '../ui.js';
-import { activities, facility, eventArea, eventFacilityName, SERVICES, svc, TEAMS, SIZES, SOCIAL_KINDS, AF_CONNECT, OLD_FORMS, LEAD_DAYS } from '../config.js';
+import { OUTSIDE, OUTSIDE_SECTION, isOutside, activities, facility, eventArea, eventFacilityName, SERVICES, svc, TEAMS, SIZES, SOCIAL_KINDS, AF_CONNECT, OLD_FORMS, LEAD_DAYS } from '../config.js';
 import { leadTime, ymd, fmtDM, fmtDate, dateText, timeText, newJob, diffDays, isYmd } from '../model.js';
 import { themeStepArt } from '../theme.js';
 import * as store from '../store.js';
@@ -38,7 +38,7 @@ export function eventFields(d, o) {
   // Boxes that show or hide other boxes do it in place, so the ticked box itself is never replaced.
   const set = (k, show) => e => {
     d[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
-    if(k==='facilityId') {d.areaId='';d.areaName='';drawAreas();}
+    if(k==='facilityId') {d.areaId='';d.areaName='';drawAreas();drawOrg();}
     o.changed(); if (show) show(); if(['areaId','facilityId','endDate','start','end','multi','allDay'].includes(k))drawInfo();
   };
   const areas=h('div');
@@ -50,6 +50,13 @@ export function eventFields(d, o) {
     areas.hidden=!choices.length;
   }
   drawAreas();
+  const org = h('div');
+  function drawOrg() {
+    org.hidden = !isOutside(d);
+    org.replaceChildren(...(org.hidden ? [] : [field('f-org', 'Name of your organization',
+      input('f-org', 'text', d.org, set('org'), { required:true, maxlength:80 }), o.errs.org)]));
+  }
+  drawOrg();
   const info=h('div',{id:'activity-info-wrap','aria-live':'polite'});
   const drawInfo=()=>{if(o.info)info.replaceChildren(...requestActivityInfo(eventActivity(d),{...d,endDate:d.multi?d.endDate:''},o.today));};
   drawInfo();
@@ -69,8 +76,8 @@ export function eventFields(d, o) {
   drawNote();
   const e = o.errs;
   return [
-    field('f-facilityId', 'Which facility or activity?', select('f-facilityId',[['', 'Choose one'], ...activities().filter(f=>!f.archived || f.id===d.facilityId).map(f => [f.id, f.name+(f.archived?' (archived)':'')])], d.facilityId, set('facilityId')), e.facilityId),
-    areas, o.info && info,
+    field('f-facilityId', 'Which facility or activity?', select('f-facilityId',[['', 'Choose one'], ...activities().filter(f=>!f.archived || f.id===d.facilityId).map(f => [f.id, f.name+(f.archived?' (archived)':'')]), [OUTSIDE, 'Outside organization (not an FSS activity)']], d.facilityId, set('facilityId')), e.facilityId),
+    org, areas, o.info && info,
     field('f-title', 'What is it called?', input('f-title', 'text', d.title, set('title'), { maxlength: 80, autocomplete: 'off' }), e.title),
     field('f-description', 'What is happening?', textarea('f-description', d.description, set('description'), { maxlength: 600 }), e.description, 'A few sentences is plenty.'),
     field('f-date', 'What day is it?', input('f-date', 'date', d.date, ev => { d.date = ev.target.value; o.changed(); drawNote(); drawInfo(); }), e.date),
@@ -92,6 +99,7 @@ export function eventFields(d, o) {
 export function validateEvent(d, today, allowPast) {
   const e = {};
   if (!d.facilityId) e.facilityId = 'Choose a facility.';
+  if (isOutside(d) && !d.org?.trim()) e.org = 'Enter your organization name.';
   if (!d.title.trim()) e.title = 'Give it a name.';
   if (!d.description.trim()) e.description = 'Tell us what is happening.';
   if (!isYmd(d.date)) e.date = 'Choose the day.';
@@ -111,14 +119,15 @@ export function validateEvent(d, today, allowPast) {
 }
 
 export const eventFromDraft = d => ({
-  facilityId: d.facilityId, areaId: eventArea(d)?.id || '', areaName: eventArea(d)?.name || '', section: facility(d.facilityId).section, title: d.title.trim(), description: d.description.trim(),
+  ...(isOutside(d) && {org:d.org.trim()}),
+  facilityId: d.facilityId, areaId: eventArea(d)?.id || '', areaName: eventArea(d)?.name || '', section: isOutside(d) ? OUTSIDE_SECTION : facility(d.facilityId).section, title: d.title.trim(), description: d.description.trim(),
   date: d.date, endDate: d.multi && d.endDate > d.date ? d.endDate : '', allDay: !!d.allDay,
   start: d.allDay ? '' : d.start, end: d.allDay ? '' : d.end, where: d.where.trim(), cost: d.cost.trim(),
   estAttendance: d.est === '' ? null : Number(d.est), actualAttendance: null,
   joint: d.joint === 'yes', signup: d.signup === 'yes', afConnect: d.afConnect,
 });
 export const draftFromEvent = e => ({
-  facilityId: e.facilityId, areaId: e.areaId || '', areaName: e.areaName || '', title: e.title, description: e.description, date: e.date, multi: !!e.endDate, endDate: e.endDate || '',
+  org: e.org || '', facilityId: e.facilityId, areaId: e.areaId || '', areaName: e.areaName || '', title: e.title, description: e.description, date: e.date, multi: !!e.endDate, endDate: e.endDate || '',
   allDay: !!e.allDay, start: e.start || '', end: e.end || '', where: e.where, cost: e.cost,
   est: e.estAttendance == null ? '' : String(e.estAttendance), joint: e.joint ? 'yes' : 'no', signup: e.signup ? 'yes' : 'no', afConnect: e.afConnect,
 });
@@ -146,14 +155,26 @@ function validate(step, today) {
   return {};
 }
 
+export function printQuestions(draft, prefix, save = () => {}) {
+  const quantities = h('div', {class:'stack'});
+  const draw = () => quantities.replaceChildren(...draft.sizes.map(size => {
+    const id = prefix + '-qty-' + size.toLowerCase();
+    return field(id, 'How many ' + size + '?', input(id, 'number', draft.qty[size] || '', e => {
+      draft.qty[size] = e.target.value;
+      save();
+    }, {min:1,max:5000,inputmode:'numeric'}));
+  }));
+  draw();
+  const due = prefix + '-inHand';
+  return [chips('sizes', 'Which sizes?', SIZES.map(s => [s,s]), draft.sizes, () => { save(); draw(); }, {multi:true}),
+    quantities, field(due, 'When do you need it in hand?', input(due, 'date', draft.inHand, e => {
+      draft.inHand = e.target.value;
+      save();
+    }))];
+}
+
 const SERVICE_EXTRAS = {
-  print: save => {
-    const quantities = h('div', { class:'stack' });
-    const draw = () => quantities.replaceChildren(...d.sizes.map(s => field('f-qty-'+s.toLowerCase(), 'How many '+s+'?', input('f-qty-'+s.toLowerCase(),'number',d.qty[s] || '',e => {d.qty[s]=e.target.value;save();},{min:1,max:5000,inputmode:'numeric'}))));
-    draw();
-    return [chips('sizes','Which sizes?',SIZES.map(s => [s,s]),d.sizes,() => {save();draw();},{multi:true}),quantities,
-      field('f-inHand', 'When do you need it in hand?', input('f-inHand', 'date', d.inHand, e => { d.inHand = e.target.value; save(); }))];
-  },
+  print: save => printQuestions(d, 'f', save),
   social: save => [chips('kinds', 'Which one?', SOCIAL_KINDS.map(s => [s, s]), d.kinds, save, { multi: true })],
   sponsorship: save => [
     field('f-breakEven', 'Break-even number', input('f-breakEven', 'number', d.breakEven, e => { d.breakEven = e.target.value; save(); }, { min: 0, inputmode: 'numeric' }), null, 'How many people you need to cover costs.'),
@@ -269,7 +290,7 @@ export function requestView(ctx) {
     body = [
       card(1, 'You', facts([['Name', d.name], ['Email', d.email], ['Phone', d.phone]])),
       card(2, 'Event', facts([
-        ['Called', ev.title], ['Facility', eventFacilityName(ev)], ['What', ev.description], ['Day', dateText(ev)], ['Time', timeText(ev)],
+        ['Called', ev.title], [isOutside(ev) ? 'Organization' : 'Facility', eventFacilityName(ev)], ['What', ev.description], ['Day', dateText(ev)], ['Time', timeText(ev)],
         ['Where', ev.where], ['Cost', ev.cost], ['Expected', ev.estAttendance], ['Joint event', ev.joint ? 'Yes' : 'No'],
         ['Sign-up needed', ev.signup ? 'Yes' : 'No'], ['On AF Connect', AF_CONNECT[ev.afConnect]],
       ])),

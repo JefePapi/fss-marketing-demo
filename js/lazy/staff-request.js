@@ -2,7 +2,7 @@
 import { activityBrief, eventActivity } from '../views/activities.js';
 import { hoursChangedSince } from '../hours.js';
 import { h, page, field, input, textarea, select, pill, facts } from '../ui.js';
-import { LEAD_DAYS, TEAMS, SERVICES, svc, STAFF, staffName, JOB_STATUS, OVERALL, CAL_STATUS, EVENT_TYPES, AF_CONNECT, facility, eventFacilityName, eventAreaName } from '../config.js';
+import { LEAD_DAYS, TEAMS, SERVICES, svc, STAFF, staffName, JOB_STATUS, OVERALL, CAL_STATUS, EVENT_TYPES, AF_CONNECT, facility, eventFacilityName, eventAreaName, isOutside, OUTSIDE } from '../config.js';
 import { overallStatus, heskTicketCount, teamsOf, dateText, militaryTimeText as timeText, fmtDate, fmtStamp, detailLines, newJob, ymd, submittedLeadTime } from '../model.js';
 import * as store from '../store.js';
 import { notFound } from '../views/home.js';
@@ -10,7 +10,7 @@ import { eventFields, validateEvent, eventFromDraft, draftFromEvent, oldWayText 
 
 import { attachments, filePicker, filesPending } from '../files.js';
 import { emailOpen } from '../email-open.js';
-import { isRequesterEmail, resolve, merge, ccList, ccError, emailOK, requesterEmail, teamEmail, ownerEmail, autoOwner, openLane, setLaneStatus, flashSections, defaultFlash } from '../actions.js';
+import { history, isRequesterEmail, resolve, merge, ccList, ccError, emailOK, requesterEmail, teamEmail, ownerEmail, autoOwner, openLane, setLaneStatus, flashSections, defaultFlash } from '../actions.js';
 import { confirmSheet, copyText } from '../ui.js';
 let ui = {};
 
@@ -20,27 +20,27 @@ export function staffRequest(ctx) {
   if(req.newReply) {req.newReply=false;store.save();}
   if (ui.id !== req.id) ui = { id: req.id, editing: false, draft: null, errs: {}, chip: false, cancel: null, msg: '', files:[], noemail:false, needsAnswer:false, contact:null, about: '', add: '' };
   const who = staffName(ctx.actingAs), today = ymd(ctx.now), e = req.event, cal = req.calendar;
-  const log = text => req.log.push({ at: new Date().toISOString(), who, text });
+  const log = (text, calendarChange) => history(req, text, who, calendarChange);
   const commit = () => { store.save(); ctx.refresh(); };
   const overall = overallStatus(req), n = heskTicketCount(req);
 
   // Facts: typed once by the requester, shown once here.
-  const FIELD_NAMES = { facilityId: 'Facility', title: 'Title', description: 'Description', date: 'Date', endDate: 'End date', start: 'Start time', end: 'End time', allDay: 'All day', where: 'Location', cost: 'Cost', estAttendance: 'Expected attendance', joint: 'Joint event', signup: 'Sign-up', afConnect: 'AF Connect' };
-  const show = (k, v) => k === 'date' || k === 'endDate' ? (v ? fmtDate(v) : 'none') : k === 'facilityId' ? facility(v).name : v === true ? 'Yes' : v === false ? 'No' : v === '' || v == null ? 'blank' : String(v);
+  const FIELD_NAMES = { facilityId: 'Facility', org: 'Organization', title: 'Title', description: 'Description', date: 'Date', endDate: 'End date', start: 'Start time', end: 'End time', allDay: 'All day', where: 'Location', cost: 'Cost', estAttendance: 'Expected attendance', joint: 'Joint event', signup: 'Sign-up', afConnect: 'AF Connect' };
+  const show = (k, v) => k === 'date' || k === 'endDate' ? (v ? fmtDate(v) : 'none') : k === 'facilityId' ? (v === OUTSIDE ? 'Outside organization' : facility(v).name) : v === true ? 'Yes' : v === false ? 'No' : v === '' || v == null ? 'blank' : String(v);
   const saveFacts = () => {
     ui.errs = req.kind === 'other' ? {} : validateEvent(ui.draft, today, true);
     if(!ui.contact.name.trim() || !emailOK(ui.contact.email) || ccError(ui.contact.cc)) ui.errs.contact='Check the contact name and emails.';
     if (Object.keys(ui.errs).length) return ctx.refresh();
-    for(const k of ['name','email','phone']) if((req.requester[k] || '') !== ui.contact[k]) {log('Requester '+k+' changed from '+(req.requester[k] || 'blank')+' to '+ui.contact[k]);req.requester[k]=ui.contact[k];}
+    for(const k of ['name','email','phone']) if((req.requester[k] || '') !== ui.contact[k]) {log('Requester '+k+' changed from '+(req.requester[k] || 'blank')+' to '+ui.contact[k], k !== 'email');req.requester[k]=ui.contact[k];}
     if((req.cc || []).join(', ') !== ui.contact.cc) {log('Requester Cc changed');req.cc=ccList(ui.contact.cc);}
     const next = req.kind === 'other' ? {...e,title:ui.draft.title,description:ui.draft.description} : eventFromDraft(ui.draft);
     if(e.areaId && ui.draft.areaId===e.areaId && next.facilityId===e.facilityId && !next.areaId) {
       next.areaId=e.areaId;next.areaName=e.areaName;
     }
-    if(eventAreaName(next)!==eventAreaName(e))log('Area changed from '+(eventAreaName(e) || 'Whole activity')+' to '+(eventAreaName(next) || 'Whole activity'));
+    if(eventAreaName(next)!==eventAreaName(e))log('Area changed from '+(eventAreaName(e) || 'Whole activity')+' to '+(eventAreaName(next) || 'Whole activity'), true);
     next.actualAttendance = e.actualAttendance;
     if (next.facilityId === e.facilityId) next.section = e.section; // keep a hand-edited section code
-    for (const k of Object.keys(FIELD_NAMES)) if (next[k] !== e[k]) log(`${FIELD_NAMES[k]} changed from ${show(k, e[k])} to ${show(k, next[k])}`);
+    for (const k of Object.keys(FIELD_NAMES)) if (next[k] !== e[k]) log(`${FIELD_NAMES[k]} changed from ${show(k, e[k])} to ${show(k, next[k])}`, true);
     if (req.kind !== 'other' && next.date !== e.date) {
       const timing = submittedLeadTime(next.date, req.submittedAt);
       if (!timing.past) req.late = timing.late;
@@ -64,7 +64,7 @@ export function staffRequest(ctx) {
       h('div', { class: 'row between' }, h('h2', null, 'Facts'),
         h('button', { class: 'btn', type: 'button', id: 'facts-edit', 'data-test': 'facts-edit', onclick: () => { ui.editing = true; ui.draft = draftFromEvent(e); ui.contact={...req.requester,phone:req.requester.phone || '',cc:(req.cc || []).join(', ')}; ui.errs = {}; ctx.refresh(); } }, 'Edit facts')),
       facts([
-        ['Facility', req.kind === 'other' ? '' : `${eventFacilityName(e)} (${e.section})` ], ['Day', req.kind === 'other' ? 'No event' : dateText(e)], ['Time', req.kind === 'other' ? '' : timeText(e)], ['Where', e.where],
+        [isOutside(e) ? 'Organization' : 'Facility', isOutside(e) ? eventFacilityName(e) : req.kind === 'other' ? '' : `${eventFacilityName(e)} (${e.section})`], ['Day', req.kind === 'other' ? 'No event' : dateText(e)], ['Time', req.kind === 'other' ? '' : timeText(e)], ['Where', e.where],
         ['What', e.description], ['Cost', e.cost], ['Expected', e.estAttendance], ['Joint event', e.joint ? 'Yes' : 'No'],
         ['Sign-up needed', e.signup ? 'Yes' : 'No'], ['On AF Connect', AF_CONNECT[e.afConnect]],
         ['Requester', `${req.requester.name} — ${req.requester.email}${req.requester.phone ? ' — ' + req.requester.phone : ''}`],
@@ -83,7 +83,7 @@ export function staffRequest(ctx) {
     return h('section', { class: 'card stack lane', id: 'lane-' + j.id, 'data-test': 'lane', 'data-service': j.service, 'data-mine': yours(j) ? '1' : null },
       h('div', null, h('h3', null, s.short), h('p', { class: 'sub' }, TEAMS[j.team] + ' team'), pill(j.status, JOB_STATUS[j.status]), yours(j) && pill('mine', 'Yours')),
       field('lane-status-' + j.id, 'Status', select('lane-status-' + j.id, Object.entries(JOB_STATUS), j.status, ev => {
-        log(`${s.short}: status changed from ${JOB_STATUS[j.status]} to ${JOB_STATUS[ev.target.value]}`);
+        log(`${s.short}: status changed from ${JOB_STATUS[j.status]} to ${JOB_STATUS[ev.target.value]}`, true);
         const completeBefore = req.jobs.every(x=>!openLane(x)); setLaneStatus(j, ev.target.value);
         if(!completeBefore && req.jobs.every(x=>!openLane(x))) requesterEmail(req,'complete'); commit();
       }, { 'data-test': 'lane-status', 'data-service': j.service })),
@@ -110,7 +110,7 @@ export function staffRequest(ctx) {
         !j.owner && openLane(j) && h('button',{type:'button',class:'btn','data-test':'lane-autoassign',onclick:()=>{j.owner=autoOwner(store.requests(),j);log(s.short+': auto-assigned to '+staffName(j.owner));ownerEmail(req,j);commit();}},'Auto-assign'),
         j.owner && h('button',{type:'button',class:'btn','data-test':'lane-remind',onclick:()=>{ownerEmail(req,j,'reminder');log('Owner reminded');commit();}},'Remind owner')),
       j.service === 'flash' && field('lane-flashsection-'+j.id,'Flash section',select('lane-flashsection-'+j.id,flashSections.map(x=>[x,x]),j.details.flashSection || defaultFlash(e.facilityId),ev=>{j.details.flashSection=ev.target.value;log('Flash section changed to '+ev.target.value);commit();},{'data-test':'lane-flashsection'})),
-      h('div',{class:'stack'},field('move-'+j.id,'Move to',select('move-'+j.id,[['','Choose a service'],...SERVICES.filter(s=>!req.jobs.some(x=>x.service===s.id)).map(s=>[s.id,s.short])],'',null,{'data-test':'lane-move'})),h('button',{class:'btn',type:'button','data-test':'lane-move-go',onclick:()=>{const v=document.getElementById('move-'+j.id).value;if(!v)return;log('Moved from '+svc(j.service).short+' to '+svc(v).short);j.service=v;j.team=svc(v).team;j.owner=null;teamEmail(req,j);commit();}},'Move')) ,
+      h('div',{class:'stack'},field('move-'+j.id,'Move to',select('move-'+j.id,[['','Choose a service'],...SERVICES.filter(s=>!req.jobs.some(x=>x.service===s.id)).map(s=>[s.id,s.short])],'',null,{'data-test':'lane-move'})),h('button',{class:'btn',type:'button','data-test':'lane-move-go',onclick:()=>{const v=document.getElementById('move-'+j.id).value;if(!v)return;log('Moved from '+svc(j.service).short+' to '+svc(v).short, true);j.service=v;j.team=svc(v).team;j.owner=null;teamEmail(req,j);commit();}},'Move')) ,
       details.length ? facts(details) : h('p', { class: 'sub' }, s.note || 'No extra answers for this part.'));
   };
   const missing = SERVICES.filter(s => !req.jobs.some(j => j.service === s.id));
@@ -122,7 +122,7 @@ export function staffRequest(ctx) {
         const num = Math.max(0, ...req.jobs.map(j => +j.id.slice(1))) + 1;
         req.jobs.push(newJob(ui.add, num, ui.add === 'flash' ? {flashSection:defaultFlash(e.facilityId)} : {}));
         teamEmail(req,req.jobs.at(-1));
-        log(`Part added: ${svc(ui.add).short}`); ui.add = ''; commit();
+        log(`Part added: ${svc(ui.add).short}`, true); ui.add = ''; commit();
       },
     }, 'Add'));
 
@@ -137,13 +137,13 @@ export function staffRequest(ctx) {
         const v = ev.target.value;
         if (v === 'cancelled') { ui.cancel = cal.cancelReason || ''; return ctx.refresh(); }
         ui.cancel = null;
-        if (v !== cal.status) { log(`Calendar status changed from ${CAL_STATUS[cal.status]} to ${CAL_STATUS[v]}`); cal.status = v; cal.cancelReason = ''; }
+        if (v !== cal.status) { log(`Calendar status changed from ${CAL_STATUS[cal.status]} to ${CAL_STATUS[v]}`, true); cal.status = v; cal.cancelReason = ''; }
         commit();
       }, { 'data-test': 'cal-status' })),
-      field('cal-type', 'Event type', select('cal-type', EVENT_TYPES.map(t => [t, t || 'None']), cal.type || '', ev => { cal.type = ev.target.value; log(`Event type set to ${cal.type || 'none'}`); commit(); })),
-      field('cal-section', 'Section code', input('cal-section', 'text', e.section, null, { maxlength: 8, onchange: ev => { const v = ev.target.value.trim().toUpperCase(); log(`Section changed from ${e.section} to ${v}`); e.section = v; store.save(); } })),
+      field('cal-type', 'Event type', select('cal-type', EVENT_TYPES.map(t => [t, t || 'None']), cal.type || '', ev => { cal.type = ev.target.value; log(`Event type set to ${cal.type || 'none'}`, true); commit(); })),
+      field('cal-section', 'Section code', input('cal-section', 'text', e.section, null, { maxlength: 8, onchange: ev => { const v = ev.target.value.trim().toUpperCase(); log(`Section changed from ${e.section} to ${v}`, e.section !== v); e.section = v; store.save(); } })),
       field('cal-actual', 'Actual attendance', input('cal-actual', 'number', e.actualAttendance ?? '', null, {
-        min: 0, disabled: e.date >= today, onchange: ev => { e.actualAttendance = ev.target.value === '' ? null : Number(ev.target.value); log('Actual attendance recorded'); store.save(); },
+        min: 0, disabled: e.date >= today, onchange: ev => { e.actualAttendance = ev.target.value === '' ? null : Number(ev.target.value); log('Actual attendance recorded', true); store.save(); },
       }), null, e.date >= today ? 'Opens after the event day.' : null)),
     canceling && h('div', { class: 'callout stack' },
       field('cal-reason', 'Why is it cancelled? (required)', input('cal-reason', 'text', ui.cancel, ev => { ui.cancel = ev.target.value; }, { maxlength: 120, 'data-test': 'cal-reason' }), ui.errs.cancel),
@@ -152,14 +152,14 @@ export function staffRequest(ctx) {
           class: 'btn primary', type: 'button', id: 'cal-cancel-confirm', 'data-test': 'cal-cancel-confirm', onclick: () => {
             if (!ui.cancel.trim()) { ui.errs = { cancel: 'Add a short reason.' }; return ctx.refresh(); }
             if (cal.status !== 'cancelled') log(`Calendar status changed from ${CAL_STATUS[cal.status]} to Cancelled`);
-            log('Cancel reason: ' + ui.cancel.trim());
+            log('Cancel reason: ' + ui.cancel.trim(), true);
             cal.status = 'cancelled'; cal.cancelReason = ui.cancel.trim(); ui.cancel = null; ui.errs = {}; commit();
           },
         }, 'Confirm cancel'),
         h('button', { class: 'btn', type: 'button', id: 'cal-cancel-back', onclick: () => { ui.cancel = null; ui.errs = {}; ctx.refresh(); } }, 'Never mind'))),
     !canceling && cal.status === 'cancelled' && h('p', null, h('strong', null, 'Cancelled: '), cal.cancelReason,
       ' ', h('button', { class: 'link', type: 'button', id: 'cal-reason-edit', onclick: () => { ui.cancel = cal.cancelReason; ctx.refresh(); } }, 'Change reason')),
-    field('cal-notes', 'Calendar notes (optional)', input('cal-notes', 'text', cal.notes || '', null, { maxlength: 160, onchange: ev => { cal.notes = ev.target.value.trim(); log('Calendar notes changed'); store.save(); } })));
+    field('cal-notes', 'Calendar notes (optional)', input('cal-notes', 'text', cal.notes || '', null, { maxlength: 160, onchange: ev => { cal.notes = ev.target.value.trim(); log('Calendar notes changed', true); store.save(); } })));
 
   // Thread: replies go to the requester; private notes stay with staff.
   const post = kind => () => {
@@ -170,7 +170,7 @@ export function staffRequest(ctx) {
       const job = req.jobs.find(j => j.id === ui.about);
       if (ui.needsAnswer && job && job.status !== 'waiting') {
         setLaneStatus(job, 'waiting');
-        log(svc(job.service).short + ': ' + JOB_STATUS.waiting);
+        log(svc(job.service).short + ': ' + JOB_STATUS.waiting, true);
       }
       if (!ui.noemail) requesterEmail(req, 'staff-reply', ui.msg.trim());
       ui.needsAnswer = false;
@@ -245,6 +245,7 @@ export function staffRequest(ctx) {
       h('h1', { tabindex: '-1' }, e.title),
       h('p', { class: 'row wrap' },
         h('span', { id: 'overall-status', 'data-test': 'overall-status' }, pill(overall, OVERALL[overall])),
+        isOutside(e) && pill('new', 'Outside customer'),
         req.late && pill('late', 'Late request'), cal.status === 'cancelled' && pill('cancelled', 'Cancelled'),
         n > 1 && h('button', { class: 'chipbtn', type: 'button', id: 'old-way', 'data-test': 'old-way', 'aria-expanded': String(!!ui.chip), onclick: () => { ui.chip = !ui.chip; ctx.refresh(); } },
           `Old way: ${n} separate tickets`)),
@@ -258,7 +259,7 @@ export function staffRequest(ctx) {
       h('button',{id:'print-request',class:'btn',type:'button',onclick:()=>window.print()},'Print request'),
       field('requester-link','Requester link',input('requester-link','text',new URL('#/status/'+req.id,location.href).href,null,{readonly:true})),
       h('button',{id:'copy-requester-link',class:'btn',type:'button',onclick:()=>copyText(document.getElementById('requester-link').value)},'Copy requester link')),
-    factsCard, req.kind!=='other' && h('section',{id:'activity-card',class:'surface stack'},h('h2',null,eventFacilityName(e)),activityBrief(eventActivity(e),{event:e,today,staff:true}), (e.endDate || e.date)>=today && hoursChangedSince(facility(e.facilityId),req.submittedAt,e.areaId) && h('a',{href:'#/activities/'+e.facilityId},h('span',{'data-test':'hours-changed'},'Hours changed since this was sent'))),
+    factsCard, req.kind!=='other' && !isOutside(e) && h('section',{id:'activity-card',class:'surface stack'},h('h2',null,eventFacilityName(e)),activityBrief(eventActivity(e),{event:e,today,staff:true}), (e.endDate || e.date)>=today && hoursChangedSince(facility(e.facilityId),req.submittedAt,e.areaId) && h('a',{href:'#/activities/'+e.facilityId},h('span',{'data-test':'hours-changed'},'Hours changed since this was sent'))),
     h('section', {class:'surface stack', id:'request-files', tabindex:-1},
       h('h2', null, 'Files from the requester (' + (req.files?.length || 0) + ')'), attachments(req.files)),
     h('section', { class: 'surface stack', id: 'lanes', tabindex:-1 },

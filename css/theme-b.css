@@ -358,7 +358,7 @@ th,td { text-align:left; padding:10px; border-bottom:var(--edge) }
 .home-lower,.shortcut .entry-copy { display:contents }
 @media (max-width:899px) {
   .home-top { display:contents }
-  .route-home .hero { order:1 }
+  .route-home .home-request { order:1 }
   .route-home .design-picker { order:2 }
   .route-home .overview { order:3 }
   .route-home .destinations { order:4 }

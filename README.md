@@ -13,8 +13,9 @@ Intended address: `https://jefepapi.github.io/fss-marketing-demo/` (GitHub Pages
 4. **See it as staff (demo):** one request, a lane per service, each with its own status and owner.
 5. **Calendar:** the event is already on the rolling 12-month calendar. Nobody typed it into Excel.
 6. **Download → Rolling Calendar (.csv):** the sheet's own 16 column headers, plus STATUS, TYPE and REQUEST # at the far right.
-7. **Copy link for Teams:** a read-only calendar link that can be pinned as a Website tab.
-8. **Non-event work:** Home → Something that isn't an event → website change or Flash notice. No calendar entry.
+7. **Copy link for Teams:** open the read-only calendar in another tab of this browser to see request changes as they happen.
+8. **Non-event work:** Home → Something that isn't an event → website change, Flash notice, or printing or design.
+9. **Outside customers:** start the same event request and choose Outside organization. For non-event print work, enter the optional organization name.
 9. **Files and updates:** attach sample files, download the original bytes, add Cc, send messages, close/reopen, print, and find your requests by email.
 10. **Staff work:** priority and due filters, auto-assignment, On hold, saved replies, contact edits, move/add parts, related requests, merge duplicates, request CSV and reports.
 11. **Email preview and log:** simulated receipts, assignment, replies, completion, reminders and re-send. **Demo: nothing is sent.**
@@ -131,7 +132,8 @@ with a ten-second timeout. [Worker setup and privacy](relay/README.md).
 - Native date pickers follow the browser’s locale and may show a different first weekday. The demo month grid runs Sunday to Saturday.
 
 - **Data is per browser.** It lives in that browser's `localStorage`. A request sent on one phone does not appear on another computer.
-- **The read-only link is not a live shared calendar.** It shows the sample events plus whatever *that* browser added. It is a display mode, not security.
+- **The read-only link is a shared-calendar mock.** Open calendars update when requests change in another tab of this browser. A separate browser or device sees its own records, starting with the samples. The link carries view settings and opens a display-only mode.
+- **Outside event requests** show as Outside and start as Not confirmed. Marketing can confirm them in Staff view. Printing or design with no event goes to Design and stays off the calendar.
 - **Clearing browser data, or Reset demo data, returns to the 36 samples.**
 - **No email is sent; the email log is simulated. There are no logins.** Staff view is a switch in the header.
 - **Files never leave the browser.** Metadata lives with the request in localStorage; original bytes live in IndexedDB (`mktdemo-files`). Max 25 per picker, 15 MB each, approved extensions printed beside the picker. Reset clears the files database. If IndexedDB fails, bytes remain in memory for this page view and a note explains that limitation. A later visit may have metadata without downloadable bytes.
@@ -174,8 +176,8 @@ js/seed.js            36 invented requests (dates relative to today), holidays
 js/model.js           pure: overallStatus, heskTicketCount, leadTime, calWindow, calendarEvents
 js/export.js          pure row builders + CSV / XLS / ICS strings, download helper
 js/ui.js              h() DOM helper, form controls, toast, sheet/popover, clipboard
-js/views/             home, request, other, sent, status, staff queue, activities and calendar
-js/lazy/              on-demand staff request details, email preview, reports and feedback
+js/views/             home, request, sent, status, staff queue and activities
+js/lazy/              on-demand calendar, non-event form, staff request details, email preview, reports and feedback
 tests/                model, export and seed tests for `node --test`
 robots.txt  .nojekyll  AGENTS.md  BACKLOG.md
 ```
@@ -197,10 +199,10 @@ team has finished every part. Choose a facility to narrow the list and the CSV.
 | Demo banner / footer | `#demo-banner`, `#site-footer` |
 | Feedback | `#feedback-open`, `[data-test="feedback-banner"]`, `[data-test="feedback-footer"]`, `#go-feedback`, `#feedback-count`, `[data-test="feedback-entry"]` |
 | Design controls | `#theme-select`, `[data-test="theme-picker"]`, `[data-test="theme-option"][data-theme]` |
-| Start the form | `#start-request` |
+| Start the form | `#start-request`, `#outside-note` |
 | Form step container (one at a time) | `#step-1` … `#step-4` (`data-test="step-N"`), text in `#step-label` |
 | Fill with sample answers | `#fill-sample` |
-| Fields | `#f-name #f-email #f-phone #f-facilityId #f-title #f-description #f-date #f-multi #f-endDate #f-start #f-end #f-allDay #f-where #f-cost #f-est` |
+| Fields | `#f-name #f-email #f-phone #f-facilityId #f-org #f-title #f-description #f-date #f-multi #f-endDate #f-start #f-end #f-allDay #f-where #f-cost #f-est` |
 | Yes/No taps (radios) | `#f-joint-yes|no`, `#f-signup-yes|no`, `#f-afConnect-yes|notyet|no` |
 | Lead-time note | `[data-test="lead-note"]` (`data-late="1"` when inside the window) |
 | Service checkboxes | `#svc-print #svc-social #svc-screen #svc-flash #svc-sponsorship #svc-web #svc-calonly` |
@@ -225,7 +227,8 @@ team has finished every part. Choose a facility to narrow the list and the CSV.
 | Calendar events | `[data-test="cal-event"][data-request="MKT-…"]`, day cell link `#day-YYYY-MM-DD`, `#day-panel`, detail `#event-detail`, `#sheet-close`, `#open-request` |
 | Filters | `#filter-svc-print` … `#filter-svc-calonly`, `#filter-status-good|notconfirmed|cancelled`, `#filter-section`, `#filter-clear` |
 | Exports | `#download-toggle` (open the menu first), `#export-csv`, `#export-xls`, `#export-ics`, `#export-events-only` |
-| Share link | `#copy-link`, then `#share-link` (the URL is its value); `#readonly-tag` shows in read-only mode |
+| Share link | `#copy-link`, then `#share-link` (the URL is its value); `#readonly-tag` and `#shared-mock-note` show in read-only mode |
+| Latest calendar change | `#calendar-updated` shows the timestamp and request number |
 | Reset | `#reset-demo` (About), `#reset-demo-staff` (Queue), then `#confirm-yes` |
 | Motion | `#pause-motion` |
 
@@ -236,7 +239,7 @@ team has finished every part. Choose a facility to narrow the list and the CSV.
 | Contact and preferences | `#f-cc`, `#f-cc-err`, `#email-suggest`, `#f-remember`, `#f-bystaff` (staff view only) |
 | Per-size quantities / in hand | `#f-qty-a6 #f-qty-a5 #f-qty-a4 #f-qty-a3 #f-qty-a1`, `#f-inHand` |
 | Home | `#start-other`, `#before-you-send` |
-| Non-event request | `#o-kind-web #o-kind-flash`, `#o-name #o-email #o-phone #o-title #o-text`, `#o-url #o-old #o-new`, `#o-files #o-send` |
+| Non-event request | `#o-kind-web #o-kind-flash #o-kind-print`, `#o-name #o-email #o-phone #o-title #o-text`, `#o-url #o-old #o-new`, `#o-files #o-send`, `#o-org #o-inHand #o-qty-a4` for print |
 | Bot trap and refusal (both forms) | `#f-website`, `#send-refused` |
 | Request files | `#f-files #f-files-err #file-limits`, `[data-test="file-item"]` with Remove; other picker errors use `<picker-id>-err` |
 | Download original bytes | `[data-test="attachment"]`, `[data-test="attachment-download"]` |
@@ -983,5 +986,27 @@ Totals **13 PASS, 0 FAIL, 2 N/A**.
 | Browser data and Reset | PASS | Storage code, keys, seeds and the Reset path match the reviewed head. |
 | Production data | N/A | The premise check read a public static module. |
 | Real email delivery | N/A | Staff replies use the demo's simulated email log. |
+
+Totals **13 PASS, 0 FAIL, 2 N/A**.
+
+### Security checklist for Feedback #10 PR B (backlog #21)
+
+| Check | Result | Evidence |
+|---|---|---|
+| Login and permission guards | PASS | Existing staff and manager routing is intact. The read-only calendar omits staff controls and the staff request link. |
+| Packages | PASS | The package manifest and lockfile match PR A. Browser tests use the locked Playwright 1.65.1 and existing browser binaries. |
+| Dependency audit | PASS | The registry audit reported zero vulnerabilities across all three locked development dependencies. |
+| Secrets and sample data | PASS | New fixtures use made-up organizations and example.com addresses. No credentials or real data were added. |
+| Outbound data | PASS | Calendar sync reads the existing request data in localStorage. The share URL carries view settings. The lazy views load same-origin site scripts. Feedback retains the existing external service path. |
+| Typed text | PASS | Organization names are DOM text via `h()`. The browser test submits a name with literal HTML markup and checks that it stays text. |
+| CSV formula neutralization | PASS | The existing CSV writer escapes organization cells. A unit test checks a formula-like organization name. |
+| File formats | PASS | Tests check legacy JSON, attachment bytes, CSV, XLS and ICS. The calendar export headers, including the space in `DAY ` and spelling of `ON AF CONNCET APP?`, match the existing format. Syntax and UTF-8 checks pass. |
+| CSP, CORS and Turnstile | PASS | The HTML entry points and `relay/` match PR A byte for byte. |
+| Artwork and official marks | PASS | The five designs retain their existing local artwork. |
+| Search indexing | PASS | HTML noindex directives and robots.txt match PR A. |
+| Demo labels and hooks | PASS | Browser checks cover the demo banner, unofficial footer, read-only mock note and existing controls. |
+| Browser data and Reset | PASS | Sync reads the existing request key. Reset, storage lifetime and backups match PR A. Legacy data loads without organization or calendar-edit fields. |
+| Production data | N/A | Production inspection read the public app module and GitHub base refs. |
+| Real email delivery | N/A | Request email uses the local simulated email log. |
 
 Totals **13 PASS, 0 FAIL, 2 N/A**.

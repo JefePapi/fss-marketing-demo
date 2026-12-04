@@ -150,3 +150,6 @@ html:not([data-theme=current]) [data-test=area-today][data-open="1"] { color:var
 }
 #request-jump .btn { flex:none; min-width:44px; min-height:44px; white-space:nowrap }
 .queue-tabs .tab { min-width:44px; min-height:44px }
+
+#outside-note { margin-top: 12px }
+#f-org, #o-org, #o-inHand, [id^="o-qty-"], #filter-section { min-height: 44px }

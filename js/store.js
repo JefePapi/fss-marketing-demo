@@ -7,6 +7,7 @@ import { normalize, validatePart, applyEdit, canEdit, areaInfo } from './hours.j
 import { makeId } from './model.js';
 
 const PREFS_KEY = 'mktdemo.prefs', DRAFT_KEY = 'mktdemo.draft';
+let externalSave = false;
 let state = null, memOnly = false, prefs = null, draftMem = null;
 
 const feedbackKey = 'mktdemo.feedback';
@@ -64,6 +65,19 @@ export function init(now = new Date()) {
   state=saved && saved.version===VERSION && Array.isArray(saved.requests) && Number.isInteger(saved.counter)?upgrade(saved,now):fresh(now);
   setActivities(state.activities);save();
 }
+export function flagExternalSave(event) {
+  if (event.key !== STORE_KEY || event.storageArea !== box('localStorage')) return false;
+  externalSave = true;
+  return true;
+}
+export function sync() {
+  if (!externalSave) return;
+  externalSave = false;
+  const saved = readJson('localStorage', STORE_KEY);
+  if (saved?.version !== VERSION || !Array.isArray(saved.requests) || !Number.isInteger(saved.counter)) return;
+  state = upgrade(saved);
+  setActivities(state.activities);
+}
 export const save = () => writeJson('localStorage', STORE_KEY, state);
 export function reset(now = new Date()) { state = fresh(now); setActivities(state.activities); save(); clearDraft(); clearFiles(); writeFeedback(null); }
 export const memoryOnly = () => memOnly;
@@ -72,6 +86,7 @@ export const find = id => state.requests.find(r => r.id === id);
 export const exampleId = () => state.requests[0].id;
 export const peekId = (now = new Date()) => makeId(state.counter, now);
 export function add(req, now = new Date()) {
+  sync();
   const area=eventArea(req.event);
   req.event.areaId=area?.id || '';
   req.event.areaName=area?.name || '';

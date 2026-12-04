@@ -35,7 +35,8 @@ const labels = {
     'What do you need?', 'Start a request', 'Choose a design', 'Quick access', 'Quick links',
     'Night Wall', 'Night Wall Light', 'Mission Control', 'Ribbon Glass', 'Current (liquid glass)',
     'Bold event posters.', 'Posters on warm paper.', 'Live stats and terrain.', 'Ribbons and frosted glass.',
-    'Sky-blue glass panels.', "Something that isn't an event", 'A website change or a Flash magazine notice.',
+    'Sky-blue glass panels.', "Something that isn't an event", 'A website change, Flash magazine notice, or printing or design.',
+    'Not part of FSS? Use the same form and choose Outside organization.',
     'Hours and info', 'Activity hours, closures and contact details (sample).', 'Check on a request',
     'Use your request number.', 'See the calendar', 'The rolling 12 months.', 'Before you send', 'Sample wording',
     'Send events', '60 days ahead.', '60', 'days ahead', 'to send your event request',
@@ -95,7 +96,7 @@ for (const page in labels) labels[page] = new Set(labels[page]);
 // These slots only produce fixed UI copy. Everything else is masked even if
 // its value happens to match a label, including results and record summaries.
 const labelSlots = {
-  home: '.hero-copy, .route-home > .glass > .surface, #start-request, .design-picker, .home-lower',
+  home: '.hero-copy, .route-home > .glass > .surface, #start-request, #outside-note, .design-picker, .home-lower',
   other: 'form > :is(h1,.note,.choice,button), .field > label, #file-limits, #o-files ~ .hint',
   request: '.step-head, .tray, form > :is(button,.choice), .field > :is(label,.hint), ' +
     '.choices legend, .choicebox:last-of-type label, #step-4 :is(h2,dt,.link)',

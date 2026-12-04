@@ -1,8 +1,8 @@
 // Rolling 12-month calendar. Entries are derived from requests on every render.
 import { h, page, pill, facts, select, field, openSheet, copyText, toast } from '../ui.js';
-import { SERVICES, svc, CAL_STATUS, JOB_STATUS, AF_CONNECT, activities, eventFacilityName } from '../config.js';
-import { calWindow, calendarEvents, ymd, fmtDate, fmtDay, fmtDM, fmtMonth, militaryTimeText as timeText, daysInMonth, monthCells, MONTHS } from '../model.js';
-import { eventActivity } from './activities.js';
+import { SERVICES, svc, CAL_STATUS, JOB_STATUS, AF_CONNECT, activities, eventFacilityName, isOutside, OUTSIDE_SECTION } from '../config.js';
+import { calWindow, calendarEvents, lastCalendarChange, fmtStamp, ymd, fmtDate, fmtDay, fmtDM, fmtMonth, militaryTimeText as timeText, daysInMonth, monthCells, MONTHS } from '../model.js';
+import { eventActivity } from '../views/activities.js';
 import { hoursOn, rangesText } from '../hours.js';
 import { holidayMap } from '../seed.js';
 import { exportRows, toCSV, toXLS, toICS, download } from '../export.js';
@@ -30,19 +30,29 @@ export function calendarView(ctx) {
 
   const match = ev => (!f.svc.length || f.svc.some(s => s === 'calonly' ? !ev.services.length : ev.services.includes(s)))
     && (!f.status.length || f.status.includes(ev.status)) && (!f.section || ev.section === f.section);
-  const events = calendarEvents(store.requests(), win).filter(match);
+  const requests = store.requests();
+  const updated = lastCalendarChange(requests);
+  const events = calendarEvents(requests, win).filter(match);
+  const sections = new Map();
+  for (const {section, name} of activities()) {
+    if (!sections.has(section)) sections.set(section, []);
+    if (!sections.get(section).includes(name)) sections.get(section).push(name);
+  }
+  if (!sections.has(OUTSIDE_SECTION)) sections.set(OUTSIDE_SECTION, []);
+  const sectionOptions = [...sections].map(([code, names]) => [code,
+    names.length ? code + ' — ' + names.join(', ') : code]);
   const byDate = {};
   for (const ev of events) (byDate[ev.date] ||= []).push(ev);
 
   const detail = (ev, from) => {
     const r = ev.req, e = r.event;
     openSheet(e.title, h('div', { class: 'stack', id: 'event-detail', 'data-test': 'event-detail' },
-      h('p', { class: 'chiprow' }, pill(ev.status, CAL_STATUS[ev.status]), r.late && pill('late', 'Late request')),
+      h('p', { class: 'chiprow' }, pill(ev.status, CAL_STATUS[ev.status]), isOutside(e) && pill('new', 'Outside'), r.late && pill('late', 'Late request')),
       ev.status === 'cancelled' && r.calendar.cancelReason && h('p', null, 'Reason: ' + r.calendar.cancelReason),
-      h('p',{id:'event-hours'},(()=>{const a=eventActivity(e);if(!a.info)return 'No hours listed';const on=hoursOn(a.info,ev.date);return on.closed?'Closed that day: '+(on.label || 'Closed'):'Open that day: '+rangesText(on.ranges);})()),
+      !isOutside(e) && h('p',{id:'event-hours'},(()=>{const a=eventActivity(e);if(!a.info)return 'No hours listed';const on=hoursOn(a.info,ev.date);return on.closed?'Closed that day: '+(on.label || 'Closed'):'Open that day: '+rangesText(on.ranges);})()),
       facts([
         ['Day', fmtDate(ev.date) + (ev.days > 1 ? ` (day ${ev.day} of ${ev.days})` : '')], ['Time', timeText(e)], ['Where', e.where],
-        ['Facility', `${eventFacilityName(e)} (${e.section})`], ['Contact', r.requester.name], ['Expected', e.estAttendance],
+        [isOutside(e) ? 'Organization' : 'Facility', `${eventFacilityName(e)} (${e.section})`], ['Contact', r.requester.name], ['Expected', e.estAttendance],
         ['Sign-up needed', e.signup ? 'Yes' : 'No'], ['On AF Connect', AF_CONNECT[e.afConnect]], ['Joint event', e.joint ? 'Yes' : 'No'],
         ['Asked for', r.jobs.length ? r.jobs.map(j => `${svc(j.service).short}: ${JOB_STATUS[j.status]}`).join(' · ') : 'Calendar only'],
         ['Request', r.id],
@@ -59,7 +69,7 @@ export function calendarView(ctx) {
   const shortTime = ev => timeText(ev.req.event);
   const rowButton = (ev, prefix) => evButton(ev, 'evrow', prefix, [
     h('span', { class: 'when' }, h('strong', null, fmtDay(ev.date)), h('span', { class: 'sub' }, timeText(ev.req.event))),
-    h('span', { class: 'what' }, h('strong', { class: 'title' }, ev.title), h('span', { class: 'sub' }, `${ev.where} · ${ev.section}`)),
+    h('span', { class: 'what' }, h('strong', { class: 'title' }, ev.title), h('span', { class: 'sub' }, `${ev.where} · ${ev.section}${isOutside(ev.req.event) && ev.section !== OUTSIDE_SECTION ? ' · Outside' : ''}`)),
     pill(ev.status, CAL_STATUS[ev.status])]);
 
   // Month grid: complete Sunday–Saturday weeks.
@@ -78,7 +88,7 @@ export function calendarView(ctx) {
           'aria-label': `${fmtDM(date)}${hol[date] ? ', ' + hol[date] : ''}, ${evs.length} event${evs.length === 1 ? '' : 's'}`, 'aria-current': date === sel ? 'date' : null,
         }, h('span', { class: 'dnum' }, String(d)), evs.length > 0 && h('span', { class: 'dots' }, String(evs.length))),
         hol[date] && h('span', { class: 'holname' }, hol[date]),
-        evs.slice(0, 2).map(ev => evButton(ev, 'evchip', 'ev', [h('span', { class: 't' }, shortTime(ev)), ' ', ev.title])),
+        evs.slice(0, 2).map(ev => evButton(ev, 'evchip', 'ev', [h('span', { class: 't' }, shortTime(ev)), ' ', ev.title, isOutside(ev.req.event) && ' · Outside'])),
         evs.length > 2 && h('a', { class: 'more', href: link({ view: 'month', m, d: date }) }, `+${evs.length - 2} more`)));
     }
     const dayEvents = sel && sel.startsWith(m) ? byDate[sel] || [] : null;
@@ -114,7 +124,12 @@ export function calendarView(ctx) {
   const out = page(
     h('div', { class: 'surface stack' },
       h('h1', { tabindex: '-1' }, 'Rolling calendar', ro && h('span', { class: 'pill s-new', id: 'readonly-tag' }, 'Read-only')),
-      h('p', { class: 'sub', id: 'calendar-note' }, 'Demo: this calendar shows sample events, plus anything added in this browser. In the real system, everyone would see the same live calendar.'),
+      h('p', { class: 'sub', id: 'calendar-note' }, ro
+        ? h('span', {id:'shared-mock-note'}, "Mock of the shared calendar. In the real system everyone who opens this link sees the same events. In this demo you see only this browser's events.")
+        : 'Demo: this calendar shows sample events, plus anything added in this browser. In the real system, everyone would see the same live calendar.'),
+      h('p', {class:'sub', id:'calendar-updated', role:'status'}, updated
+        ? ['Last change: ', h('time', {datetime:updated.at}, fmtStamp(updated.at)), ' · ', updated.id]
+        : 'No calendar changes yet.'),
       h('div', { class: 'row wrap between' },
         h('div', { class: 'tabs', role: 'group', 'aria-label': 'View' },
           h('a', { class: 'tab', id: 'view-month', 'data-test': 'view-month', href: link({ view: 'month', d: sel || '' }), 'aria-current': view === 'month' ? 'true' : null }, 'Month'),
@@ -143,7 +158,7 @@ export function calendarView(ctx) {
         SVC_FILTERS.map(([id, l]) => chipBtn('filter-svc-' + id, l, f.svc.includes(id), link({ svc: toggle(f.svc, id) })))),
       h('div', { class: 'chiprow', role: 'group', 'aria-label': 'Filter by status' }, h('span', { class: 'flabel' }, 'Status'),
         Object.entries(CAL_STATUS).map(([id, l]) => chipBtn('filter-status-' + id, l, f.status.includes(id), link({ status: toggle(f.status, id) })))),
-      field('filter-section', 'Section', select('filter-section', [['', 'All sections'], ...[...new Set(activities().map(x => x.section))].map(s => [s, s])], f.section, e => ctx.go(link({ section: e.target.value })))),
+      field('filter-section', 'Section', select('filter-section', [['', 'All sections'], ...sectionOptions], f.section, e => ctx.go(link({ section: e.target.value })))),
       !!(f.svc.length || f.status.length || f.section) && h('a', { href: link({ svc: '', status: '', section: '' }), id: 'filter-clear' }, 'Clear filters')),
     h('div', { class: 'surface stack', id: 'calendar-body', 'data-view': view },
       h('nav', { class: 'monthstrip', 'aria-label': 'Jump to a month' }, win.months.map((ym, i) => {
