@@ -179,7 +179,7 @@ export function staffRequest(ctx) {
     ui.msg = ''; commit();
   };
   const jobLabel = id => { const j = req.jobs.find(x => x.id === id); return j ? svc(j.service).short : ''; };
-  const needsAnswerText = () => req.jobs.some(j => j.id === ui.about && !openLane(j))
+  const needsAnswerText = () => ui.needsAnswer && req.jobs.some(j => j.id === ui.about && !openLane(j))
     ? 'This needs an answer. Sending the reply reopens this part.' : 'This needs an answer';
   const needsAnswerLabel = h('span', null, needsAnswerText());
   const thread = h('section', { class: 'surface stack', id: 'thread' },
@@ -201,7 +201,10 @@ export function staffRequest(ctx) {
       needsAnswerLabel.textContent = needsAnswerText();
     })),
     req.jobs.length > 0 && h('label', {class:'choice'},
-      h('input', {id:'reply-needs-answer', type:'checkbox', disabled:!ui.about, checked:ui.needsAnswer, onchange:ev=>{ui.needsAnswer=ev.target.checked;}}),
+      h('input', {id:'reply-needs-answer', type:'checkbox', disabled:!ui.about, checked:ui.needsAnswer, onchange: ev => {
+        ui.needsAnswer = ev.target.checked;
+        needsAnswerLabel.textContent = needsAnswerText();
+      } }),
       needsAnswerLabel),
     h('div', { class: 'row wrap' },
       h('button', { class: 'btn primary', type: 'button', id: 'btn-reply', 'data-test': 'reply-send', onclick: post('reply') }, 'Reply to requester'),

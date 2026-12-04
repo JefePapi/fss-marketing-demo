@@ -963,3 +963,25 @@ Totals **13 PASS, 0 FAIL, 2 N/A**.
 | Real email delivery | N/A | The reply still uses the demo's simulated email log. |
 
 Totals **13 PASS, 0 FAIL, 2 N/A**.
+
+### Security checklist for PR #7 fix round 2 (backlog #20)
+
+| Check | Result | Evidence |
+|---|---|---|
+| Login and permission guards | PASS | Both edits run inside existing staff views. Role routing and feedback guards match the reviewed head. |
+| Packages | PASS | Manifest and lockfile match the reviewed head. Browser checks reuse Playwright 1.65.1. |
+| Dependency audit | PASS | Full and production-only npm audits report zero vulnerabilities. |
+| Secrets and sample data | PASS | The diff adds fixed interface text and assertions against existing demo requests. |
+| Outbound data | PASS | Queue routing stays local and the warning updates the checkbox label in place. |
+| Typed text and private notes | PASS | The label is a text node set through `textContent`. Reply and private-note handling are unchanged. |
+| CSV formula neutralization | PASS | The CSV writer and headers match the reviewed head. Filtered export and formula escaping checks pass. |
+| File formats | PASS | Changed files are UTF-8. All tracked JS and MJS files pass syntax checks. The suites cover the existing download and attachment formats. |
+| CSP, CORS and Turnstile | PASS | The HTML entry points and relay tree match the reviewed head byte for byte. |
+| Artwork and official marks | PASS | The patch touches staff behavior, tests and documentation only. |
+| Search indexing | PASS | Both HTML entry points and robots.txt match the reviewed head. |
+| Demo labels and hooks | PASS | The demo shell and stable hooks remain in place. The checkbox's accessible name reflects the warning while it applies. |
+| Browser data and Reset | PASS | Storage code, keys, seeds and the Reset path match the reviewed head. |
+| Production data | N/A | The premise check read a public static module. |
+| Real email delivery | N/A | Staff replies use the demo's simulated email log. |
+
+Totals **13 PASS, 0 FAIL, 2 N/A**.

@@ -97,8 +97,8 @@ export function staffQueue(ctx) {
       h('div', {class:'queue-fields'}, field('queue-status','Status',select('queue-status',[['any','Any status'],...Object.entries(JOB_STATUS)],status,e=>{
         status=e.target.value;
         if (show === 'open' && ['done','declined'].includes(status)) {
-          const partlyDeclined = status === 'declined' && filtered('all').some(r => !isDone(lanes(r, team)));
-          ctx.go(href(team, partlyDeclined ? 'all' : 'done'));
+          const hasOpenMatches = filtered('open').length > 0;
+          ctx.go(href(team, hasOpenMatches ? 'all' : 'done'));
         } else draw();
       })),
       field('queue-priority','Priority',select('queue-priority',[['any','Any priority'],...['critical','high','medium','low'].map(x=>[x,x[0].toUpperCase()+x.slice(1)])],priority,e=>{priority=e.target.value;draw();})),

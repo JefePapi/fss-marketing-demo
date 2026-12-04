@@ -545,6 +545,14 @@ five skips, and Firefox 69. No new failing names. Largest design 203,408
 of 220,000 bytes. Security checklist 13 PASS, 0 FAIL, 2 N/A. Round 1
 ready for re-review.
 
+**PR #7 round 2 close-out:** Done and Declined keep requests with open
+parts visible, including in search. The reply shows the reopen warning
+while a closed part is selected and the box is ticked. All six new
+Playwright checks failed at `7af60ad` and passed with the fix. Unit 82,
+relay 90, Playwright 556 with five baseline skips, and standalone Firefox
+69. No new failing names. Largest design 203,360 of 220,000 bytes.
+Security checklist 13 PASS, 0 FAIL, 2 N/A. Ready for independent re-review.
+
 ## Parking lot
 - Pointer-following light on glass cards (cut per the plan's cut order).
 - Real shared storage so every visitor sees the same calendar (needs a hosting answer).

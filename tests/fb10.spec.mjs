@@ -87,13 +87,32 @@ test('Needs an answer warns before the reply reopens a closed part', async ({ pa
   const needsAnswer = page.locator('#reply-needs-answer');
   await expect(status).toHaveValue('done');
   await page.locator('#thread-about').selectOption({ label: 'Flash magazine listing' });
-  await expect(needsAnswer).toHaveAccessibleName(/Sending the reply reopens this part/);
   await needsAnswer.check();
+  await expect(needsAnswer).toHaveAccessibleName(/Sending the reply reopens this part/);
   await expect(status).toHaveValue('done');
   await page.locator('#thread-text').fill('Can you confirm the listing?');
   await page.locator('#btn-reply').click();
   await expect(status).toHaveValue('waiting');
   await expect(needsAnswer).toHaveAccessibleName('This needs an answer');
+});
+
+test('The reopen warning follows the reply checkbox and selected part', async ({ page }) => {
+  await page.goto('./#/staff/' + seedNumber(110));
+  const about = page.locator('#thread-about');
+  const needsAnswer = page.locator('#reply-needs-answer');
+  await about.selectOption({ label: 'Flash magazine listing' });
+  await expect(needsAnswer).toBeEnabled();
+  await expect(needsAnswer).toHaveAccessibleName('This needs an answer');
+  await needsAnswer.check();
+  await expect(needsAnswer).toHaveAccessibleName(/Sending the reply reopens this part/);
+  await needsAnswer.uncheck();
+  await expect(needsAnswer).toHaveAccessibleName('This needs an answer');
+  await needsAnswer.check();
+  await about.selectOption({ label: 'Social media graphic' });
+  await expect(needsAnswer).toBeChecked();
+  await expect(needsAnswer).toHaveAccessibleName('This needs an answer');
+  await about.selectOption({ label: 'Flash magazine listing' });
+  await expect(needsAnswer).toHaveAccessibleName(/Sending the reply reopens this part/);
 });
 
 test('Bare staff landing follows the person while explicit team and view stay selected', async ({ page }) => {
@@ -221,6 +240,19 @@ for (const tab of ['mine', 'unassigned']) {
     await expect(page.locator('#show-done')).toHaveAttribute('aria-current', 'true');
     await expect(search).toHaveValue('Holiday Market Trip');
     await expect(card(page, 'Holiday Market Trip')).toBeVisible();
+  });
+}
+
+for (const term of ['', 'Bowling']) {
+  test(`Done filter keeps requests with open parts visible${term ? ' in search' : ''}`, async ({ page }) => {
+    await page.goto('./#/staff?team=all&show=open');
+    const search = page.locator('#queue-search');
+    await search.fill(term);
+    const request = card(page, 'Family Bowling Day').filter({ hasText: 'Sponsorship: Complete' });
+    await expect(request).toContainText('Design: In progress');
+    await page.locator('#queue-status').selectOption('done');
+    await expect(request).toBeVisible();
+    await expect(search).toHaveValue(term);
   });
 }
 
