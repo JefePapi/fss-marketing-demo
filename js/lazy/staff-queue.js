@@ -89,7 +89,9 @@ export function staffQueue(ctx) {
 
   return page(
     h('div', { class: 'surface stack queue-controls' },
-      h('h1', { tabindex: '-1' }, team === 'all' ? 'Queue' : TEAMS[team] + ' queue'),
+      h('div', {class:'queue-start'},
+        h('h1', {tabindex:'-1'}, team === 'all' ? 'Queue' : TEAMS[team] + ' queue'),
+        h('a', {id:'new-for-caller', class:'btn', href:'#/request?caller=1'}, 'New request for a caller')),
       h('div', {class:'queue-tools'}, h('a',{id:'go-emails',href:'#/staff/emails'},'Email log'), h('a',{id:'go-notices',href:'#/staff/notifications'},'Notifications'),
       h('a',{id:'go-reports',href:'#/staff/reports'},'Reports'),
       h('a',{id:'go-feedback',href:'#/staff/feedback'},'Feedback', h('span',{class:'count',id:'feedback-count','aria-label':'Unread feedback'},store.feedbackEntries().filter(e=>!e.read).length)),

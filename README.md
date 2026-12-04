@@ -135,7 +135,7 @@ with a ten-second timeout. [Worker setup and privacy](relay/README.md).
 - **The read-only link is a shared-calendar mock.** Open calendars update when requests change in another tab of this browser. A separate browser or device sees its own records, starting with the samples. The link carries view settings and opens a display-only mode.
 - **Outside event requests** show as Outside and start as Not confirmed. Marketing can confirm them in Staff view. Printing or design with no event goes to Design and stays off the calendar.
 - **Clearing browser data, or Reset demo data, returns to the 36 samples.**
-- **No email is sent; the email log is simulated. There are no logins.** Staff view is a switch in the header.
+- **Mail (demo) shows simulated messages for the requester side or the selected Marketing person. Opening a message marks it read for that side or person in this browser. No email is sent. There are no logins.** Staff view is a switch in the header.
 - **Files never leave the browser.** Metadata lives with the request in localStorage; original bytes live in IndexedDB (`mktdemo-files`). Max 25 per picker, 15 MB each, approved extensions printed beside the picker. Reset clears the files database. If IndexedDB fails, bytes remain in memory for this page view and a note explains that limitation. A later visit may have metadata without downloadable bytes.
 - **Status lookup asks for number and requester/Cc email. Direct `#/status/<number>` links are a demo shortcut**, including confirmation and copied staff links; they open without an email check. This is a local demo convenience, not access control.
 - **Remember my details** stores name, email, optional phone and Cc on this device only. Untick it and send to forget them. Use sample details.
@@ -176,8 +176,8 @@ js/seed.js            36 invented requests (dates relative to today), holidays
 js/model.js           pure: overallStatus, heskTicketCount, leadTime, calWindow, calendarEvents
 js/export.js          pure row builders + CSV / XLS / ICS strings, download helper
 js/ui.js              h() DOM helper, form controls, toast, sheet/popover, clipboard
-js/views/             home, request, sent, status, staff queue and activities
-js/lazy/              on-demand calendar, non-event form, staff request details, email preview, reports and feedback
+js/views/             home, request, sent, status and activities
+js/lazy/              on-demand calendar, non-event form, staff-queue.js, staff request details, demo mailbox, email preview, reports and feedback
 tests/                model, export and seed tests for `node --test`
 robots.txt  .nojekyll  AGENTS.md  BACKLOG.md
 ```
@@ -186,7 +186,7 @@ robots.txt  .nojekyll  AGENTS.md  BACKLOG.md
 
 `#/` · `#/request` · `#/other` · `#/sent/<number>` · `#/status` · `#/status/<number>` ·
 `#/staff` · `#/staff?team=all|design|flash|sponsorship|web&show=open|mine|unassigned|done|all|overdue|duesoon` · `#/staff/<number>` · `#/staff/reports` ·
-`#/calendar?view=month|list&m=YYYY-MM&svc=…&status=…&section=…&d=YYYY-MM-DD&readonly=1` · `#/about`
+`#/mail` · `#/calendar?view=month|list&m=YYYY-MM&svc=…&status=…&section=…&d=YYYY-MM-DD&readonly=1` · `#/about`
 
 The bare staff queue opens the acting person's team on Open. Queue URLs with an
 explicit team or view keep those selections. Done shows requests whose selected
@@ -212,7 +212,10 @@ team has finished every part. Choose a facility to narrow the list and the CSV.
 | After sending | `#sent-status`, `#sent-staff` (`data-test="see-as-staff"`), `#sent-another`, `[data-test="sent-team"]` |
 | Status page | `#status-number`, `#status-go`, `[data-test="team-line"]`, `#needs-you`, `#status-message`, `#status-send`, `#not-found` |
 | Requester reply and mock email | `#status-reply-jump`, `#reply-needs-answer`, `[data-test="email-open"]` |
+| Trial role / switch / stale save | `#trial-bar`, `#role-now`, `#role-switch`, `#stale-note` |
+| Demo mailbox | `#nav-mail`, `#mail-count`, `[data-test="mail-item"]` |
 | Staff toggle / acting as | `#staff-toggle`, `#acting-as` |
+| Staff request for a caller | `#new-for-caller` opens `#/request?caller=1` |
 | Queue | `#team-all|design|flash|sponsorship|web`, `#show-open|mine|unassigned|done|all`, `#queue-facility`, `#queue-search`, `#queue-more`, `[data-test="queue-card"][data-request="MKT-…"]` |
 | Staff request | `#overall-status`, `#old-way`, `#old-way-detail`, `#facts-edit`, `#facts-save` |
 | Staff tools and lead time | `#request-jump`, `#request-files`, `#lead-fact` |
@@ -1008,5 +1011,49 @@ Totals **13 PASS, 0 FAIL, 2 N/A**.
 | Browser data and Reset | PASS | Calendar refresh accepts only `mktdemo.v1` events from localStorage. Refresh reads without writing. Malformed requests leave the last valid state in place, and valid legacy requests still load. Reset, storage lifetime and backups match PR A. |
 | Production data | N/A | Production inspection read the public app module and GitHub base refs. |
 | Real email delivery | N/A | Request email uses the local simulated email log. |
+
+Totals **13 PASS, 0 FAIL, 2 N/A**.
+
+### Security checklist for MSB-13 PR C (backlog #22)
+
+| Check | Result | Evidence |
+|---|---|---|
+| Login and permission guards | PASS | Existing staff, manager and read-only route checks are preserved. The caller checkbox still requires Marketing. The mailbox uses the existing local demo roles. |
+| Packages | PASS | The package manifest and lockfile match main. Tests use the lockfile-pinned Playwright copy and existing browser binaries. |
+| Dependency audit | PASS | Full and production-only registry audits reported zero vulnerabilities. |
+| Secrets and sample data | PASS | Tests and reference images use sample records and example.com addresses. The mailbox carries the existing demo messages. |
+| Outbound data | PASS | Tab refresh and unread state use browser storage. The mailbox and print views run locally. Feedback keeps the existing Turnstile and relay path. |
+| Typed text | PASS | The mailbox, messages and print summaries render with `h()`. The mailbox browser test checks literal markup. Feedback capture refuses the mailbox route. |
+| Spreadsheet formula neutralization | PASS | Formula-like organization names receive an apostrophe in CSV and XLS Notes. Other export columns match main. |
+| File formats | PASS | Tests cover JSON snapshot rejection, legacy state, byte-identical sample CSV/XLS/ICS, fixed headers and the outside prefix. Source syntax, UTF-8, PNG and printed PDF checks pass. |
+| CSP, CORS and Turnstile | PASS | Both HTML entry points and all files under `relay/` match the baseline byte for byte. |
+| Artwork and official marks | PASS | The five designs retain their existing artwork. The refreshed test PNGs show the new strip on sample screens. |
+| Search indexing | PASS | The HTML noindex directives and robots.txt match the baseline. |
+| Demo labels and hooks | PASS | Browser checks cover the shell, stable hooks, 44 px role switch, read-only calendar and printed banner and footer. |
+| Browser data and Reset | PASS | Roles and drafts stay per tab. Web Locks serialize shared writes where available, and the saved revision is checked before a write. A pending write can resume after navigation when its base snapshot is current. Rejected snapshots retain the last good state. Reset still restores the samples, clears local files and feedback, and updates other tabs. |
+| Production data | N/A | Production inspection read the public module and GitHub refs. |
+| Real email delivery | N/A | The mailbox and Email log display simulated messages in this browser. |
+
+Totals **13 PASS, 0 FAIL, 2 N/A**.
+
+### Security checklist for PR #9 round 1 (backlog #22)
+
+| Check | Result | Evidence |
+|---|---|---|
+| Login and permission guards | PASS | Existing staff, manager and calendar route guards remain in place. The caller checkbox still requires Marketing. |
+| Packages | PASS | The manifest and lockfile match main. Tests used the existing Playwright installation and browser binaries. |
+| Dependency audit | PASS | Both the full and production-only npm audits reported zero vulnerabilities. |
+| Secrets and sample data | PASS | New fixtures use made-up requests and example.com. The app adds no credentials or real contact details. |
+| Outbound data | PASS | Startup recovery, role changes and stale-save notices use browser APIs. The app adds no outbound calls. |
+| Typed text | PASS | The changed user-facing message is built with `h()`. The existing literal-markup checks still exercise the mailbox. |
+| Spreadsheet formula neutralization | PASS | CSV and XLS still neutralize formula-like organization names. The sample exports match the pinned byte hashes. |
+| File formats | PASS | All tracked JS and MJS files pass syntax checks. Tracked JSON parses and changed text is valid UTF-8. Snapshot tests reject non-array outbox recipients. The ICS test verifies that CRLF stays inside DESCRIPTION. |
+| CSP, CORS and Turnstile | PASS | The HTML entry points and `relay/` match the baseline byte for byte. |
+| Artwork and official marks | PASS | This round changes no artwork, asset files or screenshot references. |
+| Search indexing | PASS | The HTML noindex directives and robots.txt match the baseline. |
+| Demo labels and hooks | PASS | Tests cover the banner and footer during startup fallback and the queue load error. The mailbox test checks “Nothing is sent.” |
+| Browser data and Reset | PASS | Startup can display the saved data while the Web Lock remains held. Recovery checks the saved base before writing. Refused quiet saves and detected lock-free collisions show the stale note. The caller draft survives reload. Reset keeps its existing behavior. |
+| Production data | N/A | Production inspection read the public app module and Git refs. |
+| Real email delivery | N/A | The mailbox is simulated browser data. |
 
 Totals **13 PASS, 0 FAIL, 2 N/A**.

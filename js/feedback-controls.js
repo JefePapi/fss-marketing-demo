@@ -1,12 +1,13 @@
 import { toast } from './ui.js';
 import { feedbackEntries } from './store.js';
 
-export function initFeedbackControls() {
+export function initFeedbackControls(ready) {
   const pill = document.getElementById('feedback-open');
   for (const button of document.querySelectorAll('#feedback-open,.feedback-link')) {
     button.addEventListener('click', async () => {
       const route = location.hash;
       try {
+        await ready;
         const { openFeedback } = await import('./lazy/feedback.js');
         if (location.hash === route) openFeedback(button);
       } catch { toast('Feedback could not open. Try again.'); }

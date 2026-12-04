@@ -8,22 +8,36 @@ import { makeId } from './model.js';
 
 const PREFS_KEY = 'mktdemo.prefs', DRAFT_KEY = 'mktdemo.draft';
 let externalSave = false;
-let state = null, memOnly = false, prefs = null, draftMem = null;
+let state = null, persisted = null, persistedRevision = 0, memOnly = false, tabPrefs = null, prefs = null, draftMem = null;
+const TAB_KEY = 'mktdemo.tab-role', PENDING = 'mktdemo.pending-write';
+let writeSeq = 0, dataLocked = true, unlockedWrite = false;
+const rolePrefs = ['staff', 'role', 'actingAs'];
 
 const feedbackKey = 'mktdemo.feedback';
 let feedbackMemory = null;
 export async function withFeedbackLock(change, key = feedbackKey) {
+  return withLock(key, change);
+}
+export function withDataLock(change) {
+  return withLock(STORE_KEY, locked => {
+    dataLocked = locked;
+    try { return change(); }
+    finally { dataLocked = true; }
+  });
+}
+async function withLock(key, change) {
   let acquired = false;
   try {
-    if (globalThis.navigator?.locks) return await navigator.locks.request(key, () => {
+    const locks = globalThis.navigator?.locks;
+    if (locks) return await locks.request(key, () => {
       acquired = true;
-      return change();
+      return change(true);
     });
   } catch (error) {
     if (acquired) throw error;
     // Embedded browsers may deny Web Locks along with persistent storage.
   }
-  return change();
+  return change(false);
 }
 export function feedbackEntries() {
   const entries = feedbackMemory ?? readJson('localStorage', feedbackKey);
@@ -60,10 +74,49 @@ const fresh = now => {
     notices:[{id:'n1',at:entry.at,activityId:a.id,activityName:a.name,by:entry.by,changes:entry.changes,read:false}],
     mail:[{at:entry.at,trigger:'activity-updated',activityId:a.id,to:STAFF.map(s=>s.id+'@example.com'),cc:[],subject:`${a.name}: updated by ${entry.by} — would email marketing`,lines:entry.changes}]};
 };
-export function init(now = new Date()) {
-  const saved=readJson('localStorage',STORE_KEY);
-  state=saved && saved.version===VERSION && Array.isArray(saved.requests) && Number.isInteger(saved.counter)?upgrade(saved,now):fresh(now);
-  setActivities(state.activities);save();
+function storedSnapshot() {
+  try {
+    const storage = box('localStorage');
+    if (!storage) throw new Error('Storage unavailable');
+    return storage.getItem(STORE_KEY) ?? null;
+  } catch {
+    memOnly = true;
+    return undefined;
+  }
+}
+export function init(now = new Date(), {preview = false, resume = false} = {}) {
+  const raw = storedSnapshot();
+  if (!resume) {
+    prefs = readJson('localStorage', PREFS_KEY) || {};
+    tabPrefs = raw === null ? null : readJson('sessionStorage', TAB_KEY);
+    if (!tabPrefs) {
+      tabPrefs = Object.fromEntries(rolePrefs.map(key => [key, prefs[key]]));
+      writeJson('sessionStorage', TAB_KEY, tabPrefs);
+    }
+  }
+  if (preview) {
+    if (!install(raw, now)) loadSamples(now);
+    return;
+  }
+  // A save started from the preview already has its own queued lock request.
+  const pending = resume && writeSeq ? null : readJson('sessionStorage', PENDING);
+  if (pending) writeJson('sessionStorage', PENDING, null);
+  if ((resume && raw && raw === persisted) || install(raw, now)) {
+    if (!pending) return;
+    if (pending.base !== raw || !install(JSON.stringify(pending.next), now)) return true;
+    persisted = raw;
+    persist();
+    return;
+  }
+  loadSamples(now);
+  persist();
+}
+function loadSamples(now) {
+  state = fresh(now);
+  persisted = null;
+  persistedRevision = 0;
+  unlockedWrite = false;
+  setActivities(state.activities);
 }
 export function flagExternalSave(event) {
   if (event.key !== STORE_KEY || event.storageArea !== box('localStorage')) return false;
@@ -76,47 +129,119 @@ const stamp = value => typeof value === 'string' && Number.isFinite(Date.parse(v
 
 function isSavedRequest(request) {
   if (!record(request)) return false;
-  const {id, event, requester, calendar, jobs, thread, log, submittedAt, calendarUpdatedAt} = request;
+  const {id, event, requester, calendar, jobs, thread, log, outbox, submittedAt, calendarUpdatedAt} = request;
   return typeof id === 'string' && stamp(submittedAt) && (!calendarUpdatedAt || stamp(calendarUpdatedAt))
     && record(event) && typeof event.title === 'string' && typeof event.date === 'string'
     && [event.endDate, event.start, event.end].every(value => value == null || typeof value === 'string')
     && record(requester) && record(calendar) && typeof calendar.status === 'string'
     && records(jobs) && jobs.every(job => svc(job.service))
-    && records(thread) && records(log);
+    && records(thread) && records(log)
+    && (outbox == null || records(outbox) && outbox.every(mail =>
+      stamp(mail.at) && typeof mail.trigger === 'string' && Array.isArray(mail.to) &&
+      Array.isArray(mail.cc) && (mail.readBy == null || Array.isArray(mail.readBy))));
 }
 
-export function sync() {
-  if (!externalSave) return;
-  externalSave = false;
-  const saved = readJson('localStorage', STORE_KEY);
-  if (saved?.version !== VERSION || !Array.isArray(saved.requests) || !Number.isInteger(saved.counter)) return;
-  if (!saved.requests.every(isSavedRequest)) return;
-  if ([saved.activities, saved.notices, saved.mail].some(value => value != null && !records(value))) return;
+function install(raw, now, checkRevision = false) {
+  if (!raw) return false;
+  let saved;
+  try { saved = JSON.parse(raw); }
+  catch { return false; }
+  if (saved?.version !== VERSION || !Array.isArray(saved.requests) || !Number.isInteger(saved.counter)) return false;
+  const revision = Number.isSafeInteger(saved.revision) ? saved.revision : 0;
+  if (checkRevision && revision && revision < persistedRevision) return false;
+  if (!saved.requests.every(isSavedRequest)) return false;
+  if ([saved.activities, saved.notices, saved.mail].some(value => value != null && !records(value))) return false;
   let next;
-  try { next = upgrade(saved); }
-  catch { return; }
+  try { next = upgrade(saved, now); }
+  catch { return false; }
   setActivities(next.activities);
   state = next;
+  persisted = raw;
+  persistedRevision = revision;
+  return true;
 }
-export const save = () => writeJson('localStorage', STORE_KEY, state);
-export function reset(now = new Date()) { state = fresh(now); setActivities(state.activities); save(); clearDraft(); clearFiles(); writeFeedback(null); }
+function staleSave() {
+  queueMicrotask(() => globalThis.window?.dispatchEvent(new Event('stalesave')));
+}
+function installExternal(raw, checkRevision) {
+  const previous = persisted, revision = persistedRevision, mayHaveLostWrite = unlockedWrite;
+  if (!install(raw, undefined, checkRevision)) return false;
+  if (raw !== previous) {
+    unlockedWrite = false;
+    // Without Web Locks two tabs can both write the same next revision.
+    if (mayHaveLostWrite && persistedRevision === revision) staleSave();
+  }
+  return true;
+}
+export function sync() {
+  if (!externalSave) return false;
+  externalSave = false;
+  return installExternal(storedSnapshot());
+}
+export function syncLatest() {
+  const raw = storedSnapshot();
+  return raw !== persisted && installExternal(raw, true);
+}
+function persist() {
+  state.revision = (Number.isSafeInteger(state.revision) ? state.revision : 0) + 1;
+  const raw = JSON.stringify(state);
+  try {
+    const storage = box('localStorage');
+    if (!storage) throw new Error('Storage unavailable');
+    storage.setItem(STORE_KEY, raw);
+    persisted = raw;
+    persistedRevision = state.revision;
+    unlockedWrite = !dataLocked;
+  } catch {
+    memOnly = true;
+  }
+}
+export function save({quiet = false} = {}) {
+  const edited = state, seq = quiet ? 0 : ++writeSeq;
+  if (seq) writeJson('sessionStorage', PENDING, {base:persisted, next:edited});
+  return withDataLock(() => {
+    const current = edited === state && !syncLatest();
+    if (current) persist();
+    if (seq && seq === writeSeq) writeJson('sessionStorage', PENDING, null);
+    if (!current) staleSave();
+    return current;
+  });
+}
+export function reset(now = new Date()) {
+  syncLatest();
+  const revision = state?.revision;
+  state = {...fresh(now), revision};
+  setActivities(state.activities); persist(); clearDraft(); clearFiles(); writeFeedback(null);
+}
 export const memoryOnly = () => memOnly;
 export const requests = () => state.requests;
 export const find = id => state.requests.find(r => r.id === id);
 export const exampleId = () => state.requests[0].id;
 export const peekId = (now = new Date()) => makeId(state.counter, now);
-export function add(req, now = new Date()) {
-  sync();
-  const area=eventArea(req.event);
-  req.event.areaId=area?.id || '';
-  req.event.areaName=area?.name || '';
-  req.id = makeId(state.counter++, now); state.requests.push(req); save(); return req; }
+export function add(req, now = new Date(), prepare) {
+  syncLatest();
+  const area = eventArea(req.event);
+  req.event.areaId = area?.id || '';
+  req.event.areaName = area?.name || '';
+  req.id = makeId(state.counter++, now);
+  prepare?.(req);
+  state.requests.push(req);
+  persist();
+  return req;
+}
 
-// Small display preferences (staff view on/off, acting as, motion paused).
+// Windows keep their own role. Local preferences seed new windows.
 export function pref(key, value) {
-  if (!prefs) prefs = readJson('localStorage', PREFS_KEY) || {};
-  if (value === undefined) return prefs[key];
-  prefs[key] = value; writeJson('localStorage', PREFS_KEY, prefs);
+  prefs ??= readJson('localStorage', PREFS_KEY) || {};
+  const isRole = rolePrefs.includes(key);
+  if (isRole && !tabPrefs) tabPrefs = {...prefs};
+  if (value === undefined) return (isRole ? tabPrefs : prefs)[key];
+  if (isRole) {
+    tabPrefs[key] = value;
+    writeJson('sessionStorage', TAB_KEY, tabPrefs);
+  }
+  prefs = {...(readJson('localStorage', PREFS_KEY) || prefs), [key]:value};
+  writeJson('localStorage', PREFS_KEY, prefs);
 }
 
 // The half-typed form, so Back or a reload never loses typing.
@@ -130,6 +255,7 @@ export const mail = () => state.mail;
 export function readNotice(id) {state.notices.forEach(n=>{if(!id || n.id===id)n.read=true;});save();}
 // Re-check the current demo role at the write boundary, never trust a URL or actor.
 export function saveActivity(id, part, draft, actor, now = new Date()) {
+  syncLatest();
   const a=activity(id), role=pref('role') || 'marketing', manager=MANAGERS.find(m=>m.id===role);
   const ctx={staff:!!pref('staff') && !manager,staffSide:!!pref('staff'),manager};
   if(!['hours','closures','specials','details','admin','areas'].includes(part) || !canEdit(ctx,a,part) || (!a && (id!=='new' || part!=='admin')))return {blocked:true};
@@ -174,5 +300,5 @@ export function saveActivity(id, part, draft, actor, now = new Date()) {
   }
   // New row ids are allocated only after a successful save.
   for(const [key,prefix] of [['closures','c'],['specials','p']])for(const row of target.info[key])if(String(row.id).startsWith('draft-')){let next;do {next=prefix+state.seq++;} while(target.info[key].some(x=>x.id===next));row.id=next;}
-  state.notices=state.notices.slice(-100);state.mail=state.mail.slice(-100);setActivities(state.activities);save();return {activity:target};
+  state.notices=state.notices.slice(-100);state.mail=state.mail.slice(-100);setActivities(state.activities);persist();return {activity:target};
 }

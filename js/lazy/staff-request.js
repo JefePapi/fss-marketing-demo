@@ -17,11 +17,11 @@ let ui = {};
 export function staffRequest(ctx) {
   const req = resolve(store.requests(),ctx.parts[1]);
   if (!req) return notFound(ctx.parts[1], '#/staff/' + store.exampleId());
-  if(req.newReply) {req.newReply=false;store.save();}
+  if (req.newReply && !ctx.external && !document.hidden && document.hasFocus()) { req.newReply=false; store.save({quiet:true}); }
   if (ui.id !== req.id) ui = { id: req.id, editing: false, draft: null, errs: {}, chip: false, cancel: null, msg: '', files:[], noemail:false, needsAnswer:false, contact:null, about: '', add: '' };
   const who = staffName(ctx.actingAs), today = ymd(ctx.now), e = req.event, cal = req.calendar;
   const log = (text, calendarChange) => history(req, text, who, calendarChange);
-  const commit = () => { store.save(); ctx.refresh(); };
+  const commit = async () => { if (await store.save()) ctx.refresh(); };
   const overall = overallStatus(req), n = heskTicketCount(req);
 
   // Facts: typed once by the requester, shown once here.
@@ -91,6 +91,7 @@ export function staffRequest(ctx) {
       j.status === 'declined' && field('lane-reason-' + j.id, 'Why declined? (short reason)', input('lane-reason-' + j.id, 'text', j.declineReason || '', null, {
         maxlength: 120, 'data-test': 'lane-reason', onchange: ev => { j.declineReason = ev.target.value.trim(); log(`${s.short}: decline reason set`); store.save(); },
       })),
+      h('p', {class:'print-fact'}, 'Owner: ' + staffName(j.owner)),
       field('lane-owner-' + j.id, 'Owner', select('lane-owner-' + j.id, [['', 'Unassigned'], ...STAFF.filter(p => p.team === j.team).map(p => [p.id, p.name])], j.owner || '', ev => {
         log(`${s.short}: owner changed from ${staffName(j.owner)} to ${staffName(ev.target.value)}`);
         j.owner = ev.target.value || null; ownerEmail(req,j); commit();
@@ -163,9 +164,10 @@ export function staffRequest(ctx) {
     field('cal-notes', 'Calendar notes (optional)', input('cal-notes', 'text', cal.notes || '', null, { maxlength: 160, onchange: ev => { cal.notes = ev.target.value.trim(); log('Calendar notes changed', true); store.save(); } })));
 
   // Thread: replies go to the requester; private notes stay with staff.
-  const post = kind => () => {
-    if(filesPending()) return;
-    if (!ui.msg.trim() && !ui.files.length) return;
+  const post = kind => async () => {
+    if (filesPending() || ui.sending || (!ui.msg.trim() && !ui.files.length)) return;
+    const draft = ui;
+    draft.sending = true;
     req.thread.push({ at: new Date().toISOString(), author: who, role: 'staff', kind, ...(ui.about ? { jobId: ui.about } : {}), text: ui.msg.trim(),files:[...ui.files] });
     if (kind === 'reply') {
       const job = req.jobs.find(j => j.id === ui.about);
@@ -174,10 +176,15 @@ export function staffRequest(ctx) {
         log(svc(job.service).short + ': ' + JOB_STATUS.waiting, true);
       }
       if (!ui.noemail) requesterEmail(req, 'staff-reply', ui.msg.trim());
-      ui.needsAnswer = false;
     }
-    log(kind==='reply'?'Staff replied':'Private note added');ui.files=[];
-    ui.msg = ''; commit();
+    log(kind === 'reply' ? 'Staff replied' : 'Private note added');
+    try {
+      if (!await store.save()) return;
+      if (kind === 'reply') draft.needsAnswer = false;
+      draft.files = [];
+      draft.msg = '';
+      ctx.refresh();
+    } finally { draft.sending = false; }
   };
   const jobLabel = id => { const j = req.jobs.find(x => x.id === id); return j ? svc(j.service).short : ''; };
   const needsAnswerText = () => ui.needsAnswer && req.jobs.some(j => j.id === ui.about && !openLane(j))

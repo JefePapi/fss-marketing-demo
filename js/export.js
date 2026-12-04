@@ -11,6 +11,8 @@ const blank = v => v === null || v === undefined ? '' : String(v);
 const row = (kind, cells, status) => ({ kind, status, cells: cells.concat(Array(COLS - cells.length).fill('')) });
 
 const exportLocation = e => eventAreaName(e) ? eventFacilityName(e) : e.where;
+const outsideNote = (e, spreadsheet = false) => isOutside(e) && e.org &&
+  'Outside: ' + (spreadsheet ? safeCell(e.org) : e.org);
 
 function eventCells(ev) {
   const r = ev.req, e = r.event;
@@ -23,7 +25,7 @@ function eventCells(ev) {
     r.requester.name + (r.requester.phone ? ', ' + r.requester.phone : ''),
     yn(e.joint), blank(e.estAttendance), blank(e.actualAttendance), yn(e.signup), AF_CONNECT[e.afConnect] || '',
     yn(r.jobs.some(j => j.service === 'sponsorship')),
-    [r.calendar.status === 'cancelled' && r.calendar.cancelReason, r.calendar.notes].filter(Boolean).join(' — '),
+    [outsideNote(e, true), r.calendar.status === 'cancelled' && r.calendar.cancelReason, r.calendar.notes].filter(Boolean).join(' — '),
     CAL_STATUS[r.calendar.status], r.calendar.type || '', r.id,
   ];
 }
@@ -104,7 +106,7 @@ export function toICS(requests, win, now = new Date()) {
       if (e.end || last > e.date) lines.push(`DTEND:${day(last)}T${hhmm(e.end || e.start)}00`);
     }
     lines.push(`SUMMARY:${icsText(e.title)}`, `LOCATION:${icsText(exportLocation(e))}`,
-      `DESCRIPTION:${icsText(`${r.id} · ${CAL_STATUS[r.calendar.status]} · Demo sample data`)}`,
+      `DESCRIPTION:${icsText([outsideNote(e), `${r.id} · ${CAL_STATUS[r.calendar.status]} · Demo sample data`].filter(Boolean).join(' · '))}`,
       `STATUS:${r.calendar.status === 'cancelled' ? 'CANCELLED' : r.calendar.status === 'good' ? 'CONFIRMED' : 'TENTATIVE'}`, 'END:VEVENT');
   }
   lines.push('END:VCALENDAR');

@@ -14,7 +14,7 @@ points to the installed test tooling and is outside the deliverable.
 | `js/views/home.js`, `js/themes/{a,b,c,current}.js` | Share the picker, destinations and submission guidance. Load only the selected hero, print illustrations, terrain and metrics, or ribbon geometry. Night Wall Light uses Night Wall’s module. |
 | `css/base.css`, `css/theme-*.css` | Shared switcher and responsive rules, one active design family, warm-paper overrides for Night Wall Light, and Current’s original Firefox fallback. These replace `css/app.css`. |
 | `img/themes/*.webp` | Four supplied previews and a fifth captured from the implemented light hero in Firefox. A missing image leaves a colored swatch and accessible text. |
-| `js/views/{activities,request,staff-queue,calendar,about}.js` | Retain the #9 area data, label and arrange shared controls, add wizard artwork, and copy calendar links using the currently selected design. |
+| `js/views/{activities,request}.js`, `js/lazy/{staff-queue,calendar,about}.js` | Retain the #9 area data, label and arrange shared controls, add wizard artwork, and copy calendar links using the currently selected design. |
 | `playwright.config.mjs`, `tests/{themes,firefox,regression}.spec.mjs`, `tests/theme.test.mjs` | Theme-specific storage state, resolver precedence, first paint, in-place switching, route and asset coverage, and the Current rendering regressions. |
 | `perf/size.mjs`, `perf/staff-scroll.mjs`, `package.json` | Measure initial code per design and wheel-scroll a chosen design in either browser, including offline local-file interception. |
 | `README.md`, `AGENTS.md`, `BACKLOG.md` | Sharing instructions, budget, checklist and close-out. |

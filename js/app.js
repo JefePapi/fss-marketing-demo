@@ -1,14 +1,14 @@
 // Hash router and page shell. No network calls anywhere in this app.
-import { h, select, closeSheet, confirmSheet, toast } from './ui.js';
+import { h, select, closeSheet, confirmSheet, closeConfirmation, preserveViewPosition, toast } from './ui.js';
 import { THEMES, currentTheme, setTheme, initTheme, themeStepArt, themeBrand } from './theme.js';
+import { mailFor, mailUnread } from './actions.js';
 import { initFeedbackControls } from './feedback-controls.js';
-import { STAFF, MANAGERS, staffName } from './config.js';
+import { STAFF, MANAGERS, TEAMS, staffName } from './config.js';
 import * as store from './store.js';
 import { homeView } from './views/home.js';
 import { requestView, dropDraft } from './views/request.js';
 import { sentView } from './views/sent.js';
 import { statusView } from './views/status.js';
-import { staffQueue } from './views/staff-queue.js';
 
 import { activitiesView, managerView } from './views/activities.js';
 import { dropActivityDraft } from './views/activity-edit.js';
@@ -24,6 +24,7 @@ window.addEventListener('scroll', () => {
 }, { passive: true });
 
 let staffRequestView;
+const staffQueue = lazyView(() => import('./lazy/staff-queue.js'), 'staffQueue');
 
 function lazyView(load, name) {
   let view;
@@ -53,6 +54,7 @@ const VIEWS = {
         });
     }
   },
+  mail: lazyView(() => import('./lazy/mail.js'), 'mailView'),
   calendar: lazyView(() => import('./lazy/calendar.js'), 'calendarView'),
 };
 const $ = id => document.getElementById(id);
@@ -77,7 +79,7 @@ function setStaff(on) { store.pref('staff', !!on); if(!on)store.pref('role','mar
 
 function resetDemo(from) {
   confirmSheet('Clear everything you added in this browser?', 'Yes, reset the demo', async () => {
-    await store.withFeedbackLock(() => store.reset()); dropDraft(); dropActivityDraft();
+    await store.withFeedbackLock(() => store.withDataLock(() => store.reset())); dropDraft(); dropActivityDraft();
     toast('Demo data is back to the samples.');
     if (location.hash === '#/about' || location.hash.startsWith('#/staff?') || location.hash === '#/staff') render(); else go('#/');
   }, from);
@@ -98,12 +100,40 @@ function drawNav(ctx) {
   if(unread)notices.append(h('span',{id:'notice-count',class:'count','data-test':'notice-count'},unread));
   const items = ctx.manager?[a('nav-my','My activities','#/manager','manager'),a('nav-calendar','Calendar','#/calendar','calendar'),role,toggle]:ctx.staff?
     [a('nav-queue','Queue','#/staff','staff'),activityLink,notices,a('nav-calendar','Calendar','#/calendar','calendar'),
-      h('label',{class:'acting',for:'acting-as'},'Acting as:',select('acting-as',STAFF.map(s=>[s.id,s.name]),ctx.actingAs,e=>{store.pref('actingAs',e.target.value);render();},{'data-test':'acting-as'})),role,toggle]:
+      h('label',{class:'acting',for:'acting-as'},'Acting as:',select('acting-as',STAFF.map(s=>[s.id,s.name + ' — ' + TEAMS[s.team]]),ctx.actingAs,e=>{store.pref('actingAs',e.target.value);render();},{'data-test':'acting-as'})),role,toggle]:
     [a('nav-home','Home','#/',''),a('nav-request','Request','#/request','request'),activityLink,a('nav-calendar','Calendar','#/calendar','calendar'),toggle];
   const links = items.filter(el => el.tagName === 'A');
   const settings = items.filter(el => el.tagName === 'LABEL');
   nav.replaceChildren(h('div', {class:'nav-links'}, links),
     ...(settings.length ? [h('div', {class:'identity-controls'}, settings)] : []), toggle);
+}
+
+function unreadMail(ctx) {
+  const person = ctx.staff ? ctx.actingAs : null;
+  return ctx.manager ? 0 : mailFor(store.requests(), person).filter(({entry}) => mailUnread(entry, person)).length;
+}
+function drawTrialBar(ctx) {
+  trialBar.hidden = ctx.readonly;
+  if (ctx.readonly) return trialBar.replaceChildren();
+  const person = STAFF.find(member => member.id === ctx.actingAs);
+  const allTeams = ctx.parts.length === 1 && ctx.parts[0] === 'staff' && ctx.params.get('team') === 'all';
+  const role = ctx.manager ? `Activity manager — ${ctx.manager.name} (hours only)` :
+    ctx.staff ? `Marketing — ${person.name} (${TEAMS[person.team]})${allTeams ? ' · all teams' : ''}` :
+    'You are trying: Requester';
+  const switchSide = () => {
+    const [page, id] = ctx.parts;
+    const requestId = ['status', 'sent', 'staff'].includes(page) && store.find(id) && encodeURIComponent(id);
+    setStaff(!ctx.staffSide);
+    if (ctx.manager || (ctx.staffSide && !requestId)) go('#/');
+    else if (ctx.staffSide) go('#/status/' + requestId);
+    else go(requestId ? '#/staff/' + requestId : '#/staff');
+  };
+  trialBar.replaceChildren(h('span', {id:'role-now'}, role),
+    h('div', {class:'trial-actions'},
+      h('button', {class:'btn', type:'button', id:'role-switch', onclick:switchSide},
+        ctx.staffSide ? 'Switch to Requester' : 'Switch to Marketing'),
+      h('a', {id:'nav-mail', href:'#/mail', 'aria-current':ctx.parts[0] === 'mail' ? 'page' : null},
+        'Mail (demo)', h('span', {id:'mail-count', class:'count', 'aria-label':'Unread mail'}, unreadMail(ctx)))));
 }
 
 async function render(opts = {}) {
@@ -114,17 +144,17 @@ async function render(opts = {}) {
   const staffSide=!readonly && !!store.pref('staff'), role=store.pref('role') || 'marketing';
   const manager=staffSide ? MANAGERS.find(m=>m.demo && m.id===role) || null : null;
   const ctx = {
-    parts: name ? parts : [], params, now: new Date(), readonly,
+    parts: name ? parts : [], params, now: new Date(), readonly, external: !!opts.external,
     staffSide, role, manager, staff:staffSide && !manager,
     actingAs: STAFF.some(s => s.id === store.pref('actingAs')) ? store.pref('actingAs') : STAFF[0].id,
     go, setStaff, resetDemo, refresh: o => render(o),
   };
   ctx.actor={name:manager?.name || staffName(ctx.actingAs),role:manager?'manager':'marketing'};
   const path = ctx.parts.join('/'), same = path === lastPath;
-  const focusId = same && document.activeElement ? document.activeElement.id : '';
-  if (!same) { store.sync(); closeSheet(); }
-  const areaEditor = name === 'activities' && parts[2] === 'areas' &&
-    (parts[3] === 'new' || parts[4] === 'edit');
+  const restore = same && opts.external && preserveViewPosition();
+  const focusId = same && document.activeElement?.id;
+  if (!same) { store.sync(); closeSheet(); staleNote.hidden = true; }
+  const areaEditor = isAreaEditor(parts);
   if (!path.includes('/edit/') && path !== 'activities/new' && !areaEditor) dropActivityDraft();
   lastPath = path;
 
@@ -132,6 +162,7 @@ async function render(opts = {}) {
   $('about-link').hidden = readonly;
   $('store-note').hidden = !store.memoryOnly();
   drawNav(ctx);
+  drawTrialBar(ctx);
   activeContext = ctx;
   const app = $('app');
   app.className = 'route-' + (name || 'home');
@@ -148,7 +179,8 @@ async function render(opts = {}) {
     window.scrollTo(0, 0);
     const h1 = app.querySelector('h1');
     if (h1 && (opts.top || started)) h1.focus(); // not on first load: do not steal focus
-  } else if (focusId) {
+  } else if (restore) restore();
+  else if (focusId) {
     const el = $(focusId);
     if (el) el.focus();
   }
@@ -175,6 +207,7 @@ const originalBrand = [...$('brand').childNodes];
 window.addEventListener('designchange', () => {
   designSelect.value = currentTheme();
   $('brand').replaceChildren(...(themeBrand() || originalBrand));
+  if (!activeContext) return;
   // Only the home content and wizard illustration depend on the art module.
   // Keep live form controls, their selection, draft values, and open dialogs.
   if (!activeContext.parts.length) {
@@ -195,16 +228,61 @@ window.addEventListener('designerror', () => {
   toast('This design could not load. Please try again.');
 });
 
-store.init();
-initFeedbackControls();
+const trialBar = h('div', {id:'trial-bar'});
+const staleNote = h('p', {id:'stale-note', class:'note', role:'status', hidden:true},
+  'Another window changed this request. Please do your last step again.');
+$('app').before(trialBar, staleNote);
+
+function isAreaEditor(parts) {
+  return parts[0] === 'activities' && parts[2] === 'areas' &&
+    (parts[3] === 'new' || parts[4] === 'edit');
+}
+function refreshExternal() {
+  closeConfirmation();
+  const {parts} = parse();
+  if (['request', 'other'].includes(parts[0]) || (parts[0] === 'status' && !parts[1]) ||
+      (parts[0] === 'activities' && (parts[1] === 'new' || parts[2] === 'edit' || isAreaEditor(parts)))) {
+    if ($('mail-count') && activeContext) $('mail-count').textContent = unreadMail(activeContext);
+    return;
+  }
+  render({external:true});
+}
+let dataStarted = false, preview = false, timer;
+const dataReady = store.withDataLock(() => {
+  dataStarted = true;
+  return store.init(undefined, {resume:preview});
+});
+const ready = Promise.all([dataReady, initTheme()]);
+const deadline = new Promise(resolve => { timer = setTimeout(resolve, 1500); });
+const firstRender = Promise.race([ready, deadline]);
+initFeedbackControls(firstRender);
+await firstRender;
+clearTimeout(timer);
+if (!dataStarted) {
+  preview = true;
+  store.init(undefined, {preview:true});
+}
+dataReady.then(stale => {
+  if (preview) refreshExternal();
+  if (stale) staleNote.hidden = false;
+});
 $('pause-motion').addEventListener('click', () => { store.pref('still', !store.pref('still')); drawMotion(); });
 drawMotion();
 window.addEventListener('storage', event => {
-  if (store.flagExternalSave(event) && parse().parts[0] === 'calendar') {
-    store.sync();
-    render();
-  }
+  if (!store.flagExternalSave(event)) return;
+  const changed = store.sync();
+  if (changed || parse().parts[0] === 'calendar') refreshExternal();
+});
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && store.syncLatest()) refreshExternal();
+});
+window.addEventListener('focus', () => {
+  if (activeContext?.staff && activeContext.parts[0] === 'staff' &&
+      store.find(activeContext.parts[1])?.newReply && document.hasFocus()) render();
+});
+window.addEventListener('stalesave', () => {
+  staleNote.hidden = false;
+  refreshExternal();
 });
 window.addEventListener('hashchange', () => render());
 render();
-initTheme();

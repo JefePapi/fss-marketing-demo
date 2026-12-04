@@ -600,9 +600,14 @@ test('a refused staff capture leaves text feedback available and loads no editor
   await expect(page.getByText('Sent to the marketing team.')).toBeVisible();
 });
 
+// Drain local assets before teardown. Page routes include deliberately stalled requests.
+test.afterEach(async ({context}) => {
+  await context.unrouteAll({behavior:'wait'});
+});
+
 async function routeLocalCheckout(page, baseURL, origin) {
   // Serve this checkout under the test origin without reaching Pages or DNS.
-  await page.route(url => url.origin === origin, async route => {
+  await page.context().route(url => url.origin === origin, async route => {
     const {pathname, search} = new URL(route.request().url());
     const localPath = pathname.replace(/^\/fss-marketing-demo\//, '/');
     const response = await route.fetch({url:new URL(localPath + search, baseURL).href});

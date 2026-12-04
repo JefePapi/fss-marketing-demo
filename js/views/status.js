@@ -42,14 +42,16 @@ export function statusView(ctx) {
       field('status-message', 'Send a message', textarea('status-message', msg, ev => { msg = ev.target.value; }, { maxlength: 1000, rows: 3 })),
       filePicker('status-files',files),
       h('button', {
-        class: 'btn primary', type: 'button', id: 'status-send', onclick: () => {
+        class: 'btn primary', type: 'button', id: 'status-send', onclick: async event => {
           if(filesPending()) return;
           if (!msg.trim() && !files.length) return;
+          event.currentTarget.disabled = true;
           req.thread.push({ at: new Date().toISOString(), author: req.requester.name, role: 'requester', kind: 'reply', text: msg.trim(), files:[...files] });
           for(const j of req.jobs) if(j.status === 'waiting') setLaneStatus(j, 'inprogress');
           history(req,'Requester replied','System',waiting.length > 0); req.newReply=true;
-          requesterReplyEmail(req); files=[];
-          msg = ''; store.save(); ctx.refresh();
+          requesterReplyEmail(req);
+          if (!await store.save()) return;
+          files = []; msg = ''; ctx.refresh();
           if (waiting.length) toast('Sent. Marketing has your answer.');
         },
       }, waiting.length ? 'Send answer' : 'Send message'));
