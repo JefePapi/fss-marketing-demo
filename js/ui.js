@@ -94,7 +94,7 @@ export function openSheet(title, body, returnTo, onClose) {
   const close = () => {
     onClose?.();
     wrap.remove(); document.removeEventListener('keydown', key); closeCurrent = null;
-    if (returnTo && returnTo.focus) returnTo.focus();
+    if (returnTo && returnTo.focus) returnTo.focus({preventScroll:true});
   };
   const key = e => {
     if (e.key === 'Escape') return close();

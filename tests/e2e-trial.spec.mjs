@@ -107,6 +107,15 @@ test('missing a storage event cannot erase a newer change to your request', asyn
   await expect(at(staff, 'thread')).toContainText('Sample newer reply');
   await expect(at(staff, 'req-priority')).toHaveValue('critical');
   expect((await requestData(staff, id)).thread.at(-1)?.text).toBe('Sample newer reply');
+
+  await at(requester, 'status-message').fill('Sample newest reply');
+  await at(requester, 'status-send').click();
+  await expect.poll(async () => (await requestData(requester, id)).thread.at(-1)?.text).toBe('Sample newest reply');
+  await at(staff, 'thread-text').fill('Sample staff draft');
+  await at(staff, 'btn-reply').click();
+  await expect(at(staff, 'thread')).toContainText('Sample newest reply');
+  await expect(at(staff, 'thread-text')).toHaveValue('Sample staff draft');
+  expect((await requestData(staff, id)).thread.at(-1)?.text).toBe('Sample newest reply');
 });
 
 for (const [mutant, forms] of [
