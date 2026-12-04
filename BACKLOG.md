@@ -519,6 +519,12 @@ On an unpadded 261,240-byte JPEG, median warm P99 across three runs was
 22.61 and 14.26 ms, respectively. The 6.21 ms warm target varied across
 runs. Free-tier CPU and private attachment delivery remain live gates.
 
+## 20. Feedback #10 PR A — in progress
+
+Base `9bb4901`. Lazy staff detail, easier replies, staff navigation,
+ownership and collaborators, finished and facility filters, and lead-time
+clarity. Production serves the matching base app module.
+
 ## Parking lot
 - Pointer-following light on glass cards (cut per the plan's cut order).
 - Real shared storage so every visitor sees the same calendar (needs a hosting answer).

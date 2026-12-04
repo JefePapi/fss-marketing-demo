@@ -10,7 +10,6 @@ import { requestView, dropDraft } from './views/request.js';
 import { sentView } from './views/sent.js';
 import { statusView } from './views/status.js';
 import { staffQueue } from './views/staff-queue.js';
-import { staffRequest } from './views/staff-request.js';
 import { calendarView } from './views/calendar.js';
 
 import { activitiesView, managerView } from './views/activities.js';
@@ -26,6 +25,8 @@ window.addEventListener('scroll', () => {
   }, 150);
 }, { passive: true });
 
+let staffRequestView;
+
 const VIEWS = {
   '': homeView, other: otherView, request: requestView, sent: sentView, status: statusView,
   activities: activitiesView, manager: managerView,
@@ -37,7 +38,13 @@ const VIEWS = {
       case 'notifications': return import('./lazy/notices.js').then(m => m.noticesView(ctx));
       case 'emails': return import('./lazy/notices.js').then(m => m.emailsView(ctx));
       case 'reports': return import('./lazy/reports.js').then(m => m.reportsView(ctx));
-      default: return ctx.parts[1] ? staffRequest(ctx) : staffQueue(ctx);
+      default:
+        if (!ctx.parts[1]) return staffQueue(ctx);
+        if (staffRequestView) return staffRequestView(ctx);
+        return import('./lazy/staff-request.js').then(module => {
+          staffRequestView = module.staffRequest;
+          if (activeContext === ctx) return staffRequestView(ctx);
+        });
     }
   },
   calendar: calendarView,
