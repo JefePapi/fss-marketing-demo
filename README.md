@@ -67,9 +67,9 @@ previews are outside the code budget. See [the #10 verification record](SWITCHER
 | Mission Control | 203,033 | +150 |
 | Ribbon Glass | 202,624 | +150 |
 | Current (liquid glass) | 202,939 | +150 |
-| Original Site | 185,831 | New |
+| Original Site | 185,761 | New |
 
-PR #11 round 2. The final run recorded 101 unit, 90 relay, 804 Playwright passes with 5 skips, and 83 Firefox passes.
+PR #11 round 2, including the calendar list jump follow-up. The final run recorded 101 unit, 90 relay, 806 Playwright passes with 5 skips, and 83 Firefox passes.
 
 ## Feedback
 
@@ -1115,7 +1115,7 @@ Totals **13 PASS, 0 FAIL, 2 N/A**.
 | CSP, CORS and Turnstile | PASS | Both HTML entry points match PR D. The relay tree matches PR D and production main byte for byte. |
 | Artwork and official marks | PASS | The theme uses the existing compass, Marketing Department wordmark and local demo preview. |
 | Search indexing | PASS | HTML noindex directives and robots.txt match PR D. |
-| Demo labels and hooks | PASS | Browser checks cover sticky jump destinations, observed Feedback docking, print labels in six designs, target size, calendar fit and the Original Site keyboard ring. Stable hooks are intact. |
+| Demo labels and hooks | PASS | Browser checks cover staff and calendar list jumps below the sticky banner, observed Feedback docking, print labels in six designs, target size, calendar fit and the Original Site keyboard ring. Stable hooks are intact. |
 | Browser data and capture | PASS | The draft, route and role survive theme changes. Original Site capture checks cover Home, Other, Status, Calendar, Activities and About. |
 | Production data | N/A | Production inspection used the public page and read-only GitHub refs. |
 | Real email delivery | N/A | The trial uses the simulated mailbox. |

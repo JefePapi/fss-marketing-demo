@@ -736,7 +736,9 @@ extends the 44 px target minimum to tablet and desktop. At 320 and 360 px,
 calendar links fit their cells. Tests cover requester wording while a receipt
 is open and the hidden About link on the read-only calendar.
 
-The final run recorded 101 unit, 90 relay, 804 Playwright passes with 5 skips, and 83 Firefox passes.
+The measurements below include the calendar refuter follow-up.
+
+The final run recorded 101 unit, 90 relay, 806 Playwright passes with 5 skips, and 83 Firefox passes.
 Peak initial size is 204,656 bytes in Night Wall Light.
 
 | Design | Initial bytes |
@@ -746,9 +748,20 @@ Peak initial size is 204,656 bytes in Night Wall Light.
 | Mission Control | 203,033 |
 | Ribbon Glass | 202,624 |
 | Current | 202,939 |
-| Original Site | 185,831 |
+| Original Site | 185,761 |
 
 Refreshed the two desktop Night Wall Home references for Guide wording and
 the Original Site picker thumbnail after the D rebase. Capture checks use
 the existing masks and thresholds. README records 13 PASS, 0 FAIL and
 2 N/A. Ready for independent re-review.
+
+**Round 2 refuter follow-up opened (2026-12-04).** Fable 5.2 refuted
+`79cdc5f` with one major. Original Site's staff-only scroll offset misses
+calendar list month headings. Cover the May jump at 390 and 1280 px.
+
+**Round 2 refuter follow-up close-out (2026-12-04).** Original Site uses
+50 px of root scroll padding. The May heading and the staff jump targets
+clear the sticky banner at 390 and 1280 px. Removing root scroll padding
+fails both calendar regressions. All suites passed with the same five phone
+skips and zero new failing names. The security checklist records 13 PASS,
+0 FAIL and 2 N/A. Ready for independent re-review.

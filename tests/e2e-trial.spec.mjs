@@ -486,6 +486,21 @@ test('Original Site staff jumps clear the sticky banner', async ({page}) => {
   }
 });
 
+test('Original Site calendar list month jumps clear the sticky banner', async ({page}) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 4, 12));
+  await page.goto('./?theme=original#/calendar?view=list');
+  await expect(at(page, 'demo-banner')).toHaveCSS('position', 'sticky');
+  await page.getByRole('navigation', {name:'Jump to a month'}).getByRole('link', {name:'May', exact:true}).click();
+  await expect(page).toHaveURL(/m=2027-05/);
+  const heading = at(page, 'mon-2027-05').getByRole('heading', {name:'May 2027'});
+  await expect(heading).toBeVisible();
+  await expect.poll(() => heading.evaluate(node => {
+    const {top, bottom} = node.getBoundingClientRect();
+    const bannerBottom = document.querySelector('#demo-banner').getBoundingClientRect().bottom;
+    return Math.min(top - bannerBottom, innerHeight - bottom);
+  }), 'May heading is fully visible below the banner').toBeGreaterThanOrEqual(0);
+});
+
 for (const width of [320, 360]) {
   test(`Original Site calendar day links fit at ${width} pixels`, async ({page}) => {
     await page.setViewportSize({width, height:844});
