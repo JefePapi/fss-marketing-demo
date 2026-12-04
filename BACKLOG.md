@@ -553,6 +553,13 @@ relay 90, Playwright 556 with five baseline skips, and standalone Firefox
 69. No new failing names. Largest design 203,360 of 220,000 bytes.
 Security checklist 13 PASS, 0 FAIL, 2 N/A. Ready for independent re-review.
 
+## 21. Feedback #10 PR B — rolling calendar and outside customers
+
+Base `12a7d91`. Demo-only items 5 and 8. Production Pages serves the
+main app module byte for byte. The calendar already derives its events
+from requests and exports the sheet columns. This item adds a same-browser
+sharing mock and outside intake through the existing forms.
+
 ## Parking lot
 - Pointer-following light on glass cards (cut per the plan's cut order).
 - Real shared storage so every visitor sees the same calendar (needs a hosting answer).
