@@ -9,7 +9,8 @@ import { notFound } from '../views/home.js';
 import { eventFields, validateEvent, eventFromDraft, draftFromEvent, oldWayText } from '../views/request.js';
 
 import { attachments, filePicker, filesPending } from '../files.js';
-import { resolve, merge, ccList, ccError, emailOK, requesterEmail, teamEmail, ownerEmail, autoOwner, openLane, flashSections, defaultFlash } from '../actions.js';
+import { emailOpen } from '../email-open.js';
+import { isRequesterEmail, resolve, merge, ccList, ccError, emailOK, requesterEmail, teamEmail, ownerEmail, autoOwner, openLane, flashSections, defaultFlash } from '../actions.js';
 import { confirmSheet, copyText } from '../ui.js';
 let ui = {};
 
@@ -17,7 +18,7 @@ export function staffRequest(ctx) {
   const req = resolve(store.requests(),ctx.parts[1]);
   if (!req) return notFound(ctx.parts[1], '#/staff/' + store.exampleId());
   if(req.newReply) {req.newReply=false;store.save();}
-  if (ui.id !== req.id) ui = { id: req.id, editing: false, draft: null, errs: {}, chip: false, cancel: null, msg: '', files:[], noemail:false, contact:null, about: '', add: '' };
+  if (ui.id !== req.id) ui = { id: req.id, editing: false, draft: null, errs: {}, chip: false, cancel: null, msg: '', files:[], noemail:false, needsAnswer:false, contact:null, about: '', add: '' };
   const who = staffName(ctx.actingAs), today = ymd(ctx.now), e = req.event, cal = req.calendar;
   const log = text => req.log.push({ at: new Date().toISOString(), who, text });
   const commit = () => { store.save(); ctx.refresh(); };
@@ -145,7 +146,15 @@ export function staffRequest(ctx) {
     if(filesPending()) return;
     if (!ui.msg.trim() && !ui.files.length) return;
     req.thread.push({ at: new Date().toISOString(), author: who, role: 'staff', kind, ...(ui.about ? { jobId: ui.about } : {}), text: ui.msg.trim(),files:[...ui.files] });
-    if(kind==='reply' && !ui.noemail) requesterEmail(req,'staff-reply');
+    if (kind === 'reply') {
+      const job = req.jobs.find(j => j.id === ui.about);
+      if (ui.needsAnswer && job && job.status !== 'waiting') {
+        job.status = 'waiting';
+        log(svc(job.service).short + ': ' + JOB_STATUS.waiting);
+      }
+      if (!ui.noemail) requesterEmail(req, 'staff-reply', ui.msg.trim());
+      ui.needsAnswer = false;
+    }
     log(kind==='reply'?'Staff replied':'Private note added');ui.files=[];
     ui.msg = ''; commit();
   };
@@ -160,7 +169,16 @@ export function staffRequest(ctx) {
     filePicker('thread-files',ui.files),
     h('label',{class:'choice'},h('input',{id:'reply-noemail',type:'checkbox',checked:ui.noemail,onchange:ev=>{ui.noemail=ev.target.checked;}}),"Don't email the requester"),
     field('thread-text', 'Write a reply or a note', textarea('thread-text', ui.msg, ev => { ui.msg = ev.target.value; }, { rows: 3, maxlength: 1000 })),
-    req.jobs.length > 0 && field('thread-about', 'About', select('thread-about', [['', 'The whole request'], ...req.jobs.map(j => [j.id, svc(j.service).short])], ui.about, ev => { ui.about = ev.target.value; })),
+    req.jobs.length > 0 && field('thread-about', 'About', select('thread-about', [['', 'The whole request'], ...req.jobs.map(j => [j.id, svc(j.service).short])], ui.about, ev => {
+      ui.about = ev.target.value;
+      if (!ui.about) ui.needsAnswer = false;
+      const check = document.getElementById('reply-needs-answer');
+      check.checked = ui.needsAnswer;
+      check.disabled = !ui.about;
+    })),
+    req.jobs.length > 0 && h('label', {class:'choice'},
+      h('input', {id:'reply-needs-answer', type:'checkbox', disabled:!ui.about, checked:ui.needsAnswer, onchange:ev=>{ui.needsAnswer=ev.target.checked;}}),
+      'This needs an answer'),
     h('div', { class: 'row wrap' },
       h('button', { class: 'btn primary', type: 'button', id: 'btn-reply', 'data-test': 'reply-send', onclick: post('reply') }, 'Reply to requester'),
       h('button', { class: 'btn', type: 'button', id: 'btn-note', 'data-test': 'note-save', onclick: post('note') }, 'Save private note')));
@@ -188,7 +206,7 @@ export function staffRequest(ctx) {
       h('div', { class: 'lanes' }, req.jobs.map(lane)), addPart),
     calCard, thread,
     h('section',{class:'surface stack',id:'email-log'},h('h2',null,'Email log — Demo: nothing is sent'),
-      (req.outbox || []).map(x=>h('p',{'data-test':'email-entry','data-trigger':x.trigger},`${fmtStamp(x.at)} · To: ${x.to.join(', ')} · Cc: ${x.cc.join(', ')} · ${x.subject}`)),
+      (req.outbox || []).map(x=>h('p',{'data-test':'email-entry','data-trigger':x.trigger},`${fmtStamp(x.at)} · To: ${x.to.join(', ')} · Cc: ${x.cc.join(', ')} · ${x.subject}`, isRequesterEmail(x) && emailOpen(req, x))),
       h('button',{id:'resend-receipt',class:'btn',type:'button',onclick:()=>{requesterEmail(req,'resend');log('Receipt re-sent (demo)');commit();}},'Re-send receipt')),
     h('section',{class:'surface stack'},h('h2',null,'Related requests'),
       (req.related || []).map(id=>h('div',{class:'row wrap'},h('a',{'data-test':'related-link',href:'#/staff/'+id},id),h('button',{class:'btn',type:'button',onclick:()=>{req.related=req.related.filter(x=>x!==id);const other=store.find(id);if(other){other.related=(other.related || []).filter(x=>x!==req.id);other.log.push({at:new Date().toISOString(),who,text:'Related link removed: '+req.id});}log('Related link removed: '+id);commit();}},'Remove'))),

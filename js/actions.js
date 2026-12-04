@@ -6,10 +6,12 @@ export const ccError = text => { const a = ccList(text); return a.length > 5 ? '
 export const matchesEmail = (r,email) => [r.requester.email,...r.cc || []].some(x => x.toLowerCase() === email.trim().toLowerCase());
 export const history = (r,text,who='System') => r.log.push({at:new Date().toISOString(),who,text});
 const subjects = { received:'We received your request', 'opened-for-you':'Staff opened this request for you', 'staff-reply':'Marketing replied to your request', complete:'Your request is finished', 'new-work':'New work for your team', assigned:'Work assigned to you', 'requester-replied':'The requester replied', reminder:'Reminder about your work', resend:'Copy of your request receipt', withdrawn:'You closed this request' };
-export function email(r,trigger,to,cc=[]) {
-  (r.outbox ||= []).push({at:new Date().toISOString(),to:Array.isArray(to)?to:[to],cc,subject:`${r.id}: ${r.event.title} — ${subjects[trigger] || trigger}`,trigger});
+const requesterTriggers = new Set(['received', 'opened-for-you', 'staff-reply', 'complete', 'resend', 'withdrawn']);
+export const isRequesterEmail = entry => requesterTriggers.has(entry.trigger);
+export function email(r,trigger,to,cc=[],body='') {
+  (r.outbox ||= []).push({at:new Date().toISOString(),to:Array.isArray(to)?to:[to],cc,subject:`${r.id}: ${r.event.title} — ${subjects[trigger] || trigger}`,trigger,...(body && {body})});
 }
-export const requesterEmail = (r,trigger) => email(r,trigger,r.requester.email,r.cc || []);
+export const requesterEmail = (r,trigger,body) => email(r,trigger,r.requester.email,r.cc || [],body);
 export const teamEmail = (r,j) => email(r,'new-work',STAFF.filter(p => p.team === j.team).map(p => p.id+'@example.com'));
 export const ownerEmail = (r,j,trigger='assigned') => { if(j.owner) email(r,trigger,j.owner+'@example.com'); };
 export function received(r) {

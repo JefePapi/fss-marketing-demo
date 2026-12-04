@@ -1,5 +1,5 @@
 // Requester's view: look up a number, see each team's status, send a message.
-import { h, page, field, input, textarea, pill, facts } from '../ui.js';
+import { h, page, field, input, textarea, pill, facts, toast } from '../ui.js';
 import { TEAMS, svc, JOB_STATUS_REQ, OVERALL_REQ, eventFacilityName, CAL_STATUS } from '../config.js';
 import { overallStatus, teamsOf, dateText, timeText, fmtStamp } from '../model.js';
 import * as store from '../store.js';
@@ -38,19 +38,36 @@ export function statusView(ctx) {
   const lastStaff = jobId => [...replies].reverse().find(t => t.role === 'staff' && (!jobId || t.jobId === jobId));
   const waiting = req.jobs.filter(j => j.status === 'waiting');
 
+  const composer = h('div', { class: 'stack' },
+      field('status-message', 'Send a message', textarea('status-message', msg, ev => { msg = ev.target.value; }, { maxlength: 1000, rows: 3 })),
+      filePicker('status-files',files),
+      h('button', {
+        class: 'btn primary', type: 'button', id: 'status-send', onclick: () => {
+          if(filesPending()) return;
+          if (!msg.trim() && !files.length) return;
+          req.thread.push({ at: new Date().toISOString(), author: req.requester.name, role: 'requester', kind: 'reply', text: msg.trim(), files:[...files] });
+          for(const j of req.jobs) if(j.status === 'waiting') j.status='inprogress';
+          history(req,'Requester replied'); req.newReply=true;
+          email(req,'requester-replied',[...new Set(req.jobs.filter(j=>j.owner).map(j=>j.owner+'@example.com'))]); files=[];
+          msg = ''; store.save(); ctx.refresh();
+          if (waiting.length) toast('Sent. Marketing has your answer.');
+        },
+      }, waiting.length ? 'Send answer' : 'Send message'));
+
   return page(
     id !== req.id && h('p',{class:'surface',id:'merged-note'},`Request ${id} was merged into ${req.id}`),
     h('div', { class: 'surface' },
       h('p', { class: 'eyebrow' }, 'Request ', h('span', { id: 'status-id' }, req.id)),
       h('h1', { tabindex: '-1' }, e.title),
-      h('p', null, pill(overall, OVERALL_REQ[overall]), req.calendar.status === 'cancelled' && pill('cancelled', 'Event cancelled'))),
+      h('p', null, pill(overall, OVERALL_REQ[overall]), req.calendar.status === 'cancelled' && pill('cancelled', 'Event cancelled')),
+      !waiting.length && h('button', {class:'btn', type:'button', id:'status-reply-jump', onclick:()=>document.getElementById('status-message').focus()}, 'Reply')),
     waiting.length > 0 && h('div', { class: 'surface callout stack', id: 'needs-you', 'data-test': 'needs-you' },
       h('h2', null, 'We need something from you'),
       waiting.map(j => {
         const q = lastStaff(j.id);
         return h('p', null, h('strong', null, svc(j.service).short + ': '), q ? q.text : 'The team will tell you what they need.', q && h('span', { class: 'sub' }, ` — ${q.author}`));
       }),
-      h('p', { class: 'sub' }, 'Answer in the message box below.')),
+      composer),
     h('div', { class: 'surface' }, facts([
       ['Day', req.kind === 'other' ? 'No event' : dateText(e)], ['Time', req.kind === 'other' ? '' : timeText(e)], ['Where', e.where], ['Facility', req.kind === 'other' ? '' : eventFacilityName(e)], ['Cost', e.cost],
       ['Contact', `${req.requester.name} — ${req.requester.email}`], ['Calendar', req.kind === 'other' ? '' : CAL_STATUS[req.calendar.status]], ['Cc',(req.cc || []).join(', ')],
@@ -75,19 +92,7 @@ export function statusView(ctx) {
       replies.length ? h('ul', { class: 'thread' }, replies.map(t => h('li', { class: t.role === 'staff' ? 'from-staff' : 'from-you' },
         h('p', { class: 'sub' }, `${t.role === 'staff' ? t.author + ' (Marketing)' : t.author} · ${fmtStamp(t.at)}`), h('p', null, t.text),attachments(t.files))))
         : h('p', { class: 'sub' }, 'No messages yet.'),
-      field('status-message', 'Send a message', textarea('status-message', msg, ev => { msg = ev.target.value; }, { maxlength: 1000, rows: 3 })),
-      filePicker('status-files',files),
-      h('button', {
-        class: 'btn primary', type: 'button', id: 'status-send', onclick: () => {
-          if(filesPending()) return;
-          if (!msg.trim() && !files.length) return;
-          req.thread.push({ at: new Date().toISOString(), author: req.requester.name, role: 'requester', kind: 'reply', text: msg.trim(), files:[...files] });
-          for(const j of req.jobs) if(j.status === 'waiting') j.status='inprogress';
-          history(req,'Requester replied'); req.newReply=true;
-          email(req,'requester-replied',[...new Set(req.jobs.filter(j=>j.owner).map(j=>j.owner+'@example.com'))]); files=[];
-          msg = ''; store.save(); ctx.refresh();
-        },
-      }, 'Send message')),
+      !waiting.length && composer),
     h('section',{class:'surface stack'},
       h('button',{id:'print-request',class:'btn',type:'button',onclick:()=>window.print()},'Print request'),
       req.withdrawn ? h('button',{id:'reopen',class:'btn',type:'button',onclick:()=>{const s=req.withdrawn.snapshot;for(const j of req.jobs){const old=s.jobs.find(x=>x.id===j.id);if(old) Object.assign(j,old);}Object.assign(req.calendar,s.calendar);delete req.withdrawn;history(req,'Reopened by requester');store.save();ctx.refresh();}},'Reopen request')
