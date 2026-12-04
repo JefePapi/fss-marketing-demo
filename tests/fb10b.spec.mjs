@@ -138,6 +138,7 @@ test('Outside request uses the same front door, routes to two teams, and appears
   expect(rows.find(row => row.endsWith('"' + id + '"'))).toContain('"Sample outside event","Fitness Center track","Outside"');
   await event(page, id).click();
   await expect(at(page, 'event-detail')).toContainText(org);
+  await expect(at(page, 'event-detail').locator('.pill').filter({hasText:/^Outside$/})).toBeVisible();
   await expect(at(page, 'event-hours')).toHaveCount(0);
   await page.goto('./#/activities');
   await expect(at(page, 'app')).not.toContainText(/Outside organization|Outside customer|Sample <b>/);
@@ -169,6 +170,23 @@ test('Non-event printing shares the print questions and creates just one Design 
   await expect(at(page, 'facts')).toContainText('Sample Print Group');
   await page.goto('./#/calendar?view=list');
   await expect(event(page, id)).toHaveCount(0);
+});
+
+test('Non-event printing rejects a programmatically over-cap organization name', async ({page}) => {
+  await page.goto('./#/other');
+  await at(page, 'o-kind-print').check();
+  await at(page, 'o-name').fill('Sample Planner');
+  await at(page, 'o-email').fill('sample@example.com');
+  await at(page, 'o-title').fill('Sample print job');
+  await at(page, 'o-text').fill('Sample cards.');
+  await at(page, 'o-org').evaluate(input => {
+    input.value = 'A'.repeat(300);
+    input.dispatchEvent(new Event('input', {bubbles:true}));
+  });
+  await expect(at(page, 'o-org')).toHaveValue('A'.repeat(300));
+  await at(page, 'o-send').click();
+  await expect(page.getByRole('status').filter({hasText:'Use at most 80 characters for your organization name.'})).toBeVisible();
+  await expect(page).toHaveURL(/#\/other$/);
 });
 
 test('An FSS requester can submit with the original four steps and fields', async ({page}) => {
@@ -299,6 +317,60 @@ for (const theme of ['a','a-light','b','c','current']) {
   });
 }
 
+test('Calendar storage refresh keeps the saved snapshot byte for byte', async ({page, context}) => {
+  const writer = await context.newPage();
+  await writer.goto('./#/');
+  await page.goto('./#/calendar?view=list&readonly=1');
+  const id = seed(106);
+  await expect(event(page, id)).toBeVisible();
+  const saved = await writer.evaluate(id => {
+    const key = 'mktdemo.v1';
+    const snapshot = JSON.parse(localStorage.getItem(key));
+    snapshot.requests.find(request => request.id === id).event.title = 'Sample refreshed title';
+    // A write by the receiving tab would replace this formatting with compact JSON.
+    const raw = JSON.stringify(snapshot, null, 2);
+    localStorage.setItem(key, raw);
+    return raw;
+  }, id);
+  await expect(event(page, id)).toContainText('Sample refreshed title');
+  const after = await writer.evaluate(() => localStorage.getItem('mktdemo.v1'));
+  expect(after === saved, 'the receiving tab must leave the saved bytes in place').toBe(true);
+});
+
+test('Navigating an open tab picks up the request saved in another tab', async ({page, context}) => {
+  const writer = await context.newPage();
+  await writer.goto('./#/request');
+  await page.goto('./#/');
+  await expect(at(page, 'nav-calendar')).toBeVisible();
+  await page.evaluate(() => {
+    window.requestWrite = new Promise(resolve => {
+      const receive = message => {
+        if (message.key !== 'mktdemo.v1' || message.storageArea !== localStorage) return;
+        window.removeEventListener('storage', receive);
+        resolve();
+      };
+      window.addEventListener('storage', receive);
+    });
+  });
+  const id = await sendEvent(writer, 'Sample event from another tab');
+  await page.evaluate(() => window.requestWrite);
+  await at(page, 'nav-calendar').click();
+  await at(page, 'view-list').click();
+  await expect(event(page, id)).toHaveText(/Sample event from another tab/);
+});
+
+test('Calendar update status is retained across a cross-tab refresh', async ({page, context}) => {
+  const writer = await context.newPage();
+  await writer.goto('./#/request');
+  await page.goto('./#/calendar?view=list&readonly=1');
+  const status = page.getByRole('status').and(at(page, 'calendar-updated'));
+  await expect(status).toContainText('Last change:');
+  const original = await status.elementHandle();
+  const id = await sendEvent(writer, 'Sample status announcement');
+  await expect(status).toContainText(id);
+  expect(await original.evaluate(node => node === document.getElementById('calendar-updated'))).toBe(true);
+});
+
 test('Unrelated localStorage keys leave the calendar DOM in place', async ({page}) => {
   await page.goto('./#/calendar?view=list&readonly=1');
   await expect(at(page, 'calendar-body')).toBeVisible();
@@ -329,6 +401,9 @@ test('Calendar refresh leaves the detail open through private edits, a change, m
   const detail = at(page, 'event-detail');
   await expect(detail).toBeVisible();
   await detail.evaluate(el => { window.originalDetail = el; });
+  const status = detail.getByRole('status').and(at(page, 'event-detail-note'));
+  await expect(status).toBeEmpty();
+  const originalStatus = await status.elementHandle();
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
 
@@ -337,7 +412,7 @@ test('Calendar refresh leaves the detail open through private edits, a change, m
   await at(writer, 'req-priority').selectOption('critical');
   await expect.poll(() => body.evaluate(el => el.isConnected)).toBe(false);
   await expect(detail).toBeVisible();
-  await expect(at(page, 'event-detail-note')).toBeHidden();
+  await expect(status).toBeEmpty();
 
   // Calendar notes change the event without changing its detail fields.
   await at(writer, 'cal-notes').fill('Sample calendar note');
@@ -364,7 +439,8 @@ test('Calendar refresh leaves the detail open through private edits, a change, m
     localStorage.setItem('mktdemo.v1', JSON.stringify(data));
   }, {id, saved});
   await expect(detail).toBeVisible();
-  await expect(at(page, 'event-detail-note')).toHaveText('This event is no longer on the calendar.');
+  await expect(status).toHaveText('This event is no longer on the calendar.');
+  expect(await originalStatus.evaluate(node => node === document.getElementById('event-detail-note'))).toBe(true);
   await expect(event(page, id)).toHaveCount(0);
   expect(await detail.evaluate(el => el === window.originalDetail)).toBe(true);
   await at(page, 'sheet-close').click();

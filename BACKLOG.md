@@ -565,14 +565,14 @@ sharing mock and outside intake through the existing forms.
 The read-only label explains the mock. The event and non-event forms
 accept outside work through the existing routes, and staff can find it
 by organization, team and Done status. The sample calendar CSV, XLS
-and ICS match PR A byte for byte. The largest initial design is 190,981
-of 220,000 bytes.
+and ICS match PR A byte for byte. Round 2 peaks at 193,222 of 220,000
+initial bytes.
 
-Unit 86 vs 82, relay 90 vs 90, Playwright 558 vs 536 with the same five
-skips, and standalone Firefox 69 vs 69. No new failing names. Syntax,
-formats, size and registry audit passed. Security checklist records
-13 PASS, 0 FAIL, 2 N/A. Relay is byte-identical to PR A. Reset, storage
-lifetime and backups are unchanged. Ready for independent PR review.
+Round 2 vs `8d07b06`: unit 92 vs 88, relay 90 vs 90, Playwright 598 vs
+590 with the same five skips, and standalone Firefox 69 vs 69. No new
+failing names. Syntax, formats, size and registry audit passed. Security
+checklist records 13 PASS, 0 FAIL, 2 N/A. Relay is byte-identical to PR A.
+Reset, storage lifetime and backups are unchanged.
 
 In PR #8 round 1, open calendar details stay open during a valid
 localStorage refresh and show a note for changes or removal. Both forms
@@ -582,7 +582,14 @@ The facility choice fits at 390 px and Ribbon Glass contrast is at least
 11.26:1. Unit 88, relay 90, Playwright 584 with the same five skips, and
 standalone Firefox 69. All PR #7 round-1 tests pass. The largest initial
 design is 192,138 of 220,000 bytes. Security checklist 13 PASS, 0 FAIL,
-2 N/A. Ready for independent re-review.
+2 N/A.
+
+Round 2 adds regression tests for the outside print Facility cell, read-only
+storage refresh, navigation sync and the non-event organization cap. Both
+forms strip format and line/paragraph separator characters. Calendar sync
+keeps the last good state when a snapshot is malformed. The calendar and
+event detail keep their status regions mounted through refreshes, and the
+Outside detail pill is covered. Ready for independent re-review.
 
 Real shared calendar access and repeating events are Phase 2 questions.
 Shared storage with backup and restore comes first in that phase. Calendar

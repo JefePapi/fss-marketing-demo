@@ -1,7 +1,7 @@
 // One JSON blob in localStorage. If storage is blocked (private mode, a Teams frame),
 // everything still works from memory for this page view.
 import { clearFiles } from './files.js';
-import { VERSION, STORE_KEY, STAFF, MANAGERS, setActivities, eventArea } from './config.js';
+import { VERSION, STORE_KEY, STAFF, MANAGERS, setActivities, eventArea, svc } from './config.js';
 import { buildSeeds, buildActivities, FIRST_SEED, slugify } from './seed.js';
 import { normalize, validatePart, applyEdit, canEdit, areaInfo } from './hours.js';
 import { makeId } from './model.js';
@@ -70,14 +70,33 @@ export function flagExternalSave(event) {
   externalSave = true;
   return true;
 }
+const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const records = value => Array.isArray(value) && value.every(record);
+const stamp = value => typeof value === 'string' && Number.isFinite(Date.parse(value));
+
+function isSavedRequest(request) {
+  if (!record(request)) return false;
+  const {id, event, requester, calendar, jobs, thread, log, submittedAt, calendarUpdatedAt} = request;
+  return typeof id === 'string' && stamp(submittedAt) && (!calendarUpdatedAt || stamp(calendarUpdatedAt))
+    && record(event) && typeof event.title === 'string' && typeof event.date === 'string'
+    && [event.endDate, event.start, event.end].every(value => value == null || typeof value === 'string')
+    && record(requester) && record(calendar) && typeof calendar.status === 'string'
+    && records(jobs) && jobs.every(job => svc(job.service))
+    && records(thread) && records(log);
+}
+
 export function sync() {
   if (!externalSave) return;
   externalSave = false;
   const saved = readJson('localStorage', STORE_KEY);
   if (saved?.version !== VERSION || !Array.isArray(saved.requests) || !Number.isInteger(saved.counter)) return;
-  if (saved.requests.some(request => request == null)) return;
-  state = upgrade(saved);
-  setActivities(state.activities);
+  if (!saved.requests.every(isSavedRequest)) return;
+  if ([saved.activities, saved.notices, saved.mail].some(value => value != null && !records(value))) return;
+  let next;
+  try { next = upgrade(saved); }
+  catch { return; }
+  setActivities(next.activities);
+  state = next;
 }
 export const save = () => writeJson('localStorage', STORE_KEY, state);
 export function reset(now = new Date()) { state = fresh(now); setActivities(state.activities); save(); clearDraft(); clearFiles(); writeFeedback(null); }

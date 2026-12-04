@@ -142,7 +142,7 @@ async function render(opts = {}) {
     catch { view = h('button', {class:'btn', onclick:() => render()}, 'Page could not load. Try again'); }
     if (activeContext !== ctx) return;
   }
-  app.replaceChildren(view);
+  if (app.firstElementChild !== view) app.replaceChildren(view);
 
   if (!same || opts.top) {
     window.scrollTo(0, 0);

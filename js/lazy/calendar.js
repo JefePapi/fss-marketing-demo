@@ -62,7 +62,7 @@ export function calendarView(ctx) {
       ctx.staff && !ro && h('a', { class: 'btn primary', href: '#/staff/' + r.id, id: 'open-request', 'data-test': 'open-request' }, 'Open request'));
   };
   const detail = (ev, from) => {
-    const note = h('p', {class:'note', id:'event-detail-note', role:'status', hidden:true});
+    const note = h('p', {class:'offscreen', id:'event-detail-note', role:'status'});
     const body = h('div', {class:'stack', id:'event-detail', 'data-test':'event-detail'}, note, detailContent(ev));
     const returnTo = {focus: () => (document.getElementById(from.id) || document.querySelector('#app h1'))?.focus({preventScroll:true})};
     openSheet(ev.title, body, returnTo, () => { openEvent = null; });
@@ -77,8 +77,8 @@ export function calendarView(ctx) {
       if (body.lastElementChild !== note) {
         const hadFocus = body.contains(document.activeElement);
         body.lastElementChild.remove();
-        note.hidden = false;
         note.textContent = 'This event is no longer on the calendar.';
+        note.className = 'note';
         if (hadFocus) document.getElementById('sheet-close').focus({preventScroll:true});
       }
     } else {
@@ -95,8 +95,8 @@ export function calendarView(ctx) {
       }
       if (titleChanged || contentChanged || nextFacts !== openEvent.facts) {
         openEvent.facts = nextFacts;
-        note.hidden = false;
         note.textContent = 'This event was updated.';
+        note.className = 'note';
       }
     }
   }
@@ -162,58 +162,81 @@ export function calendarView(ctx) {
   const dl = (name, mime, build) => () => { download(name, mime, build(exportRows(store.requests(), win, hol, eventsOnly))); toast('Downloaded ' + name); };
   const chipBtn = (id, label, on, to) => h('button', { class: 'fchip', type: 'button', id, 'data-test': id, 'aria-pressed': String(on), onclick: () => ctx.go(to) }, label);
 
-  const out = page(
-    h('div', { class: 'surface stack' },
-      h('h1', { tabindex: '-1' }, 'Rolling calendar', ro && h('span', { class: 'pill s-new', id: 'readonly-tag' }, 'Read-only')),
-      h('p', { class: 'sub', id: 'calendar-note' }, ro
-        ? h('span', {id:'shared-mock-note'}, "Mock of the shared calendar. In the real system everyone who opens this link sees the same events. In this demo you see only this browser's events.")
-        : 'Demo: this calendar shows sample events, plus anything added in this browser. In the real system, everyone would see the same live calendar.'),
-      h('p', {class:'sub', id:'calendar-updated', role:'status'}, updated
-        ? ['Last change: ', h('time', {datetime:updated.at}, fmtStamp(updated.at)), ' · ', updated.id]
-        : 'No calendar changes yet.'),
+  const heading = h('h1', { tabindex: '-1' }, 'Rolling calendar', ro && h('span', { class: 'pill s-new', id: 'readonly-tag' }, 'Read-only'));
+  const mockNote = h('p', { class: 'sub', id: 'calendar-note' }, ro
+    ? h('span', {id:'shared-mock-note'}, "Mock of the shared calendar. In the real system everyone who opens this link sees the same events. In this demo you see only this browser's events.")
+    : 'Demo: this calendar shows sample events, plus anything added in this browser. In the real system, everyone would see the same live calendar.');
+  const controls = h('div', { class: 'row wrap between' },
+      h('div', { class: 'tabs', role: 'group', 'aria-label': 'View' },
+        h('a', { class: 'tab', id: 'view-month', 'data-test': 'view-month', href: link({ view: 'month', d: sel || '' }), 'aria-current': view === 'month' ? 'true' : null }, 'Month'),
+        h('a', { class: 'tab', id: 'view-list', 'data-test': 'view-list', href: link({ view: 'list' }), 'aria-current': view === 'list' ? 'true' : null }, 'List')),
+      h('div', { class: 'row wrap' },
+        h('details', { class: 'menu', id: 'download-menu' },
+          h('summary', { class: 'btn', id: 'download-toggle', 'data-test': 'download-toggle' }, 'Download'),
+          h('div', { class: 'menu-body stack' },
+            h('button', { class: 'btn primary', type: 'button', id: 'export-csv', 'data-test': 'export-csv', onclick: dl('rolling-calendar-demo.csv', 'text/csv;charset=utf-8', toCSV) }, 'Rolling Calendar (.csv)'),
+            h('button', { class: 'btn', type: 'button', id: 'export-xls', 'data-test': 'export-xls', onclick: dl('rolling-calendar-demo.xls', 'application/vnd.ms-excel', toXLS) }, 'Excel (.xls)'),
+            h('p', { class: 'hint' }, 'Excel asks once whether to open the .xls. Choose Yes.'),
+            h('button', { class: 'btn', type: 'button', id: 'export-ics', 'data-test': 'export-ics', onclick: () => { download('rolling-calendar-demo.ics', 'text/calendar;charset=utf-8', toICS(store.requests(), win, ctx.now)); toast('Downloaded rolling-calendar-demo.ics'); } }, 'Calendar file (.ics)'),
+            h('label', { class: 'choice small' }, h('input', { type: 'checkbox', id: 'export-events-only', 'data-test': 'export-events-only', checked: eventsOnly, onchange: e => { eventsOnly = e.target.checked; } }), h('span', null, 'Events only (no empty days)')),
+            h('p', { class: 'hint' }, 'Files cover all 12 months, whatever the filters.'))),
+        h('button', {
+          class: 'btn', type: 'button', id: 'copy-link', 'data-test': 'copy-link', onclick: async () => {
+            shareBox.hidden = false;
+            const url = share();
+            shareBox.querySelector('input').value = url;
+            toast(await copyText(url) ? 'Link copied. Paste it into a Teams Website tab.' : 'Copy the link from the box.');
+          },
+        }, 'Copy link for Teams')));
+  const filters = h('div', { class: 'surface stack', id: 'filters' },
+    h('div', { class: 'chiprow', role: 'group', 'aria-label': 'Filter by service' }, h('span', { class: 'flabel' }, 'Service'),
+      SVC_FILTERS.map(([id, l]) => chipBtn('filter-svc-' + id, l, f.svc.includes(id), link({ svc: toggle(f.svc, id) })))),
+    h('div', { class: 'chiprow', role: 'group', 'aria-label': 'Filter by status' }, h('span', { class: 'flabel' }, 'Status'),
+      Object.entries(CAL_STATUS).map(([id, l]) => chipBtn('filter-status-' + id, l, f.status.includes(id), link({ status: toggle(f.status, id) })))),
+    field('filter-section', 'Section', select('filter-section', [['', 'All sections'], ...sectionOptions], f.section, e => ctx.go(link({ section: e.target.value })))),
+    !!(f.svc.length || f.status.length || f.section) && h('a', { href: link({ svc: '', status: '', section: '' }), id: 'filter-clear' }, 'Clear filters'));
+  const calendarBody = h('div', { class: 'surface stack', id: 'calendar-body', 'data-view': view },
+    h('nav', { class: 'monthstrip', 'aria-label': 'Jump to a month' }, win.months.map((ym, i) => {
+      const [y, mo] = ym.split('-').map(Number);
+      return h('a', { class: 'mon', id: 'm-' + ym, href: link({ m: ym }), 'aria-current': view === 'month' && ym === m ? 'true' : null },
+        MONTHS[mo - 1].slice(0, 3) + (i === 0 || mo === 1 ? ' ' + String(y).slice(2) : ''));
+    })),
+    view === 'month' ? [
       h('div', { class: 'row wrap between' },
-        h('div', { class: 'tabs', role: 'group', 'aria-label': 'View' },
-          h('a', { class: 'tab', id: 'view-month', 'data-test': 'view-month', href: link({ view: 'month', d: sel || '' }), 'aria-current': view === 'month' ? 'true' : null }, 'Month'),
-          h('a', { class: 'tab', id: 'view-list', 'data-test': 'view-list', href: link({ view: 'list' }), 'aria-current': view === 'list' ? 'true' : null }, 'List')),
-        h('div', { class: 'row wrap' },
-          h('details', { class: 'menu', id: 'download-menu' },
-            h('summary', { class: 'btn', id: 'download-toggle', 'data-test': 'download-toggle' }, 'Download'),
-            h('div', { class: 'menu-body stack' },
-              h('button', { class: 'btn primary', type: 'button', id: 'export-csv', 'data-test': 'export-csv', onclick: dl('rolling-calendar-demo.csv', 'text/csv;charset=utf-8', toCSV) }, 'Rolling Calendar (.csv)'),
-              h('button', { class: 'btn', type: 'button', id: 'export-xls', 'data-test': 'export-xls', onclick: dl('rolling-calendar-demo.xls', 'application/vnd.ms-excel', toXLS) }, 'Excel (.xls)'),
-              h('p', { class: 'hint' }, 'Excel asks once whether to open the .xls. Choose Yes.'),
-              h('button', { class: 'btn', type: 'button', id: 'export-ics', 'data-test': 'export-ics', onclick: () => { download('rolling-calendar-demo.ics', 'text/calendar;charset=utf-8', toICS(store.requests(), win, ctx.now)); toast('Downloaded rolling-calendar-demo.ics'); } }, 'Calendar file (.ics)'),
-              h('label', { class: 'choice small' }, h('input', { type: 'checkbox', id: 'export-events-only', 'data-test': 'export-events-only', checked: eventsOnly, onchange: e => { eventsOnly = e.target.checked; } }), h('span', null, 'Events only (no empty days)')),
-              h('p', { class: 'hint' }, 'Files cover all 12 months, whatever the filters.'))),
-          h('button', {
-            class: 'btn', type: 'button', id: 'copy-link', 'data-test': 'copy-link', onclick: async () => {
-              shareBox.hidden = false;
-              const url = share();
-              shareBox.querySelector('input').value = url;
-              toast(await copyText(url) ? 'Link copied. Paste it into a Teams Website tab.' : 'Copy the link from the box.');
-            },
-          }, 'Copy link for Teams'))),
-      shareBox),
-    h('div', { class: 'surface stack', id: 'filters' },
-      h('div', { class: 'chiprow', role: 'group', 'aria-label': 'Filter by service' }, h('span', { class: 'flabel' }, 'Service'),
-        SVC_FILTERS.map(([id, l]) => chipBtn('filter-svc-' + id, l, f.svc.includes(id), link({ svc: toggle(f.svc, id) })))),
-      h('div', { class: 'chiprow', role: 'group', 'aria-label': 'Filter by status' }, h('span', { class: 'flabel' }, 'Status'),
-        Object.entries(CAL_STATUS).map(([id, l]) => chipBtn('filter-status-' + id, l, f.status.includes(id), link({ status: toggle(f.status, id) })))),
-      field('filter-section', 'Section', select('filter-section', [['', 'All sections'], ...sectionOptions], f.section, e => ctx.go(link({ section: e.target.value })))),
-      !!(f.svc.length || f.status.length || f.section) && h('a', { href: link({ svc: '', status: '', section: '' }), id: 'filter-clear' }, 'Clear filters')),
-    h('div', { class: 'surface stack', id: 'calendar-body', 'data-view': view },
-      h('nav', { class: 'monthstrip', 'aria-label': 'Jump to a month' }, win.months.map((ym, i) => {
-        const [y, mo] = ym.split('-').map(Number);
-        return h('a', { class: 'mon', id: 'm-' + ym, href: link({ m: ym }), 'aria-current': view === 'month' && ym === m ? 'true' : null },
-          MONTHS[mo - 1].slice(0, 3) + (i === 0 || mo === 1 ? ' ' + String(y).slice(2) : ''));
-      })),
-      view === 'month' ? [
-        h('div', { class: 'row wrap between' },
-          at > 0 ? h('a', { class: 'btn', id: 'month-prev', href: link({ m: win.months[at - 1] }) }, '‹ Prev') : h('span', { class: 'btn off', 'aria-hidden': 'true' }, '‹ Prev'),
-          h('h2', { id: 'month-title', 'aria-live': 'polite' }, fmtMonth(m)),
-          at < 11 ? h('a', { class: 'btn', id: 'month-next', href: link({ m: win.months[at + 1] }) }, 'Next ›') : h('span', { class: 'btn off', 'aria-hidden': 'true' }, 'Next ›')),
-        grid(),
-      ] : h('div', { class: 'stack', id: 'agenda', 'data-test': 'agenda' }, events.length ? agenda() : h('p', null, 'No events match these filters.'))));
+        at > 0 ? h('a', { class: 'btn', id: 'month-prev', href: link({ m: win.months[at - 1] }) }, '‹ Prev') : h('span', { class: 'btn off', 'aria-hidden': 'true' }, '‹ Prev'),
+        h('h2', { id: 'month-title', 'aria-live': 'polite' }, fmtMonth(m)),
+        at < 11 ? h('a', { class: 'btn', id: 'month-next', href: link({ m: win.months[at + 1] }) }, 'Next ›') : h('span', { class: 'btn off', 'aria-hidden': 'true' }, 'Next ›')),
+      grid(),
+    ] : h('div', { class: 'stack', id: 'agenda', 'data-test': 'agenda' }, events.length ? agenda() : h('p', null, 'No events match these filters.')));
+
+  const statusContent = h('p', null, updated
+    ? ['Last change: ', h('time', {datetime:updated.at}, fmtStamp(updated.at)), ' · ', updated.id]
+    : 'No calendar changes yet.');
+  const liveStatus = document.getElementById('calendar-updated');
+  let out;
+  if (liveStatus) {
+    // Keep the live region and its ancestors mounted while refreshing the controls and events.
+    out = liveStatus.parentElement.parentElement;
+    const [header, oldFilters, oldBody] = out.children;
+    const [oldHeading, oldNote, status, oldControls, oldShare] = header.children;
+    if (!oldHeading.isEqualNode(heading)) oldHeading.replaceWith(heading);
+    if (!oldNote.isEqualNode(mockNote)) oldNote.replaceWith(mockNote);
+    oldControls.replaceWith(controls);
+    oldShare.replaceWith(shareBox);
+    oldFilters.replaceWith(filters);
+    oldBody.replaceWith(calendarBody);
+    const oldTime = status.querySelector('time')?.dateTime;
+    if (status.textContent !== statusContent.textContent || oldTime !== updated?.at) {
+      status.replaceChildren(...statusContent.childNodes);
+    }
+  } else {
+    const status = h('p', {class:'sub', id:'calendar-updated', role:'status'});
+    out = page(h('div', {class:'surface stack'}, heading, mockNote, status, controls, shareBox), filters, calendarBody);
+    // Mount the empty region before giving it the initial timestamp.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (status.isConnected && !status.hasChildNodes()) status.replaceChildren(...statusContent.childNodes);
+    }));
+  }
 
   // In list view a month link jumps to that month's banner.
   const jump = view === 'list' && mSet ? m : '';

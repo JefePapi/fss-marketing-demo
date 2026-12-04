@@ -995,17 +995,17 @@ Totals **13 PASS, 0 FAIL, 2 N/A**.
 |---|---|---|
 | Login and permission guards | PASS | Existing staff and manager routing is intact. The read-only calendar omits staff controls and the staff request link. |
 | Packages | PASS | The package manifest and lockfile match PR A. Browser tests use the locked Playwright 1.65.1 and existing browser binaries. |
-| Dependency audit | PASS | The round-1 full and production-only registry audits reported zero vulnerabilities. |
+| Dependency audit | PASS | The round-2 full and production-only registry audits reported zero vulnerabilities. |
 | Secrets and sample data | PASS | New fixtures use made-up organizations and example.com addresses. No credentials or real data were added. |
 | Outbound data | PASS | Calendar sync reads the existing request data in localStorage. The share URL carries view settings. The lazy views load same-origin site scripts. Feedback retains the existing external service path. |
-| Typed text | PASS | Both intake paths strip control characters and cap organization names at 80 characters. Browser tests confirm literal markup stays text through submission and merge. |
+| Typed text | PASS | Both intake paths strip control and format characters plus line and paragraph separators, and cap organization names at 80 characters. Tests cover invisible names, programmatic over-cap input and literal markup. |
 | CSV formula neutralization | PASS | The existing CSV writer escapes organization cells. A unit test checks a formula-like organization name. |
-| File formats | PASS | Tests check legacy JSON, attachment bytes, CSV, XLS and ICS. The calendar export headers, including the space in `DAY ` and spelling of `ON AF CONNCET APP?`, match the existing format. Syntax and UTF-8 checks pass. |
+| File formats | PASS | Tests check legacy JSON, attachment bytes, CSV, XLS and ICS. The calendar export headers, including the space in `DAY ` and spelling of `ON AF CONNCET APP?`, match the existing format. Round-2 CSV, XLS and ICS outputs match the starting head byte for byte. Syntax and UTF-8 checks pass. |
 | CSP, CORS and Turnstile | PASS | The HTML entry points and `relay/` match PR A byte for byte. |
 | Artwork and official marks | PASS | The five designs retain their existing local artwork. |
 | Search indexing | PASS | HTML noindex directives and robots.txt match PR A. |
-| Demo labels and hooks | PASS | Browser checks cover the demo banner, unofficial footer, read-only mock note and existing controls. |
-| Browser data and Reset | PASS | Calendar refresh accepts only `mktdemo.v1` events from localStorage. A snapshot with a null request leaves the last valid data visible. Legacy data still loads. Reset, storage lifetime and backups match PR A. |
+| Demo labels and hooks | PASS | Browser checks cover the demo banner, unofficial footer, read-only mock note, Outside detail pill and retained calendar and detail status regions. |
+| Browser data and Reset | PASS | Calendar refresh accepts only `mktdemo.v1` events from localStorage. Refresh reads without writing. Malformed requests leave the last valid state in place, and valid legacy requests still load. Reset, storage lifetime and backups match PR A. |
 | Production data | N/A | Production inspection read the public app module and GitHub base refs. |
 | Real email delivery | N/A | Request email uses the local simulated email log. |
 
