@@ -116,9 +116,9 @@ export function openSheet(title, body, returnTo, onClose) {
   return close;
 }
 
-export function confirmSheet(question, yesLabel, onYes, returnTo) {
+export function confirmSheet(question, yesLabel, onYes, returnTo, extra) {
   const close = openSheet(question, h('div', { class: 'row' },
-    h('button', { class: 'btn primary', id: 'confirm-yes', type: 'button', onclick: () => { close(); onYes(); } }, yesLabel)), returnTo);
+    h('button', { class: 'btn primary', id: 'confirm-yes', type: 'button', onclick: () => { close(); onYes(); } }, yesLabel), extra), returnTo);
 }
 
 // Clipboard can be blocked (frames, old browsers); callers always show the text in a box too.

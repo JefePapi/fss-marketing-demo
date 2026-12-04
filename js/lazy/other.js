@@ -1,5 +1,5 @@
 import { h,page,field,input,textarea } from '../ui.js';
-import { botTrap, jobDetails, printQuestions } from '../views/request.js';
+import { botTrap, jobDetails, printQuestions, validatePrintQuantities } from '../views/request.js';
 import { OUTSIDE, ORG_MAX_LENGTH, cleanOrganization } from '../config.js';
 import { filePicker, filesPending } from '../files.js';
 import { emailOK, received, defaultFlash } from '../actions.js';
@@ -25,6 +25,7 @@ export function otherView(ctx) {
       if(filesPending()) return;
       if(d.website) { errors.replaceChildren(h('p',{id:'send-refused'},'Something went wrong. Please try again.'));return; }
       if(!d.name.trim() || !emailOK(d.email) || !d.title.trim() || !d.text.trim() || (d.kind==='web' && ['url','old','new'].some(k=>!d[k].trim()))) {errors.textContent='Complete every required field and use an email like name@example.com.';return;}
+      if (d.kind === 'print' && !validatePrintQuantities('o')) return;
       const org = d.kind === 'print' ? cleanOrganization(d.org) : '';
       if (org.length > ORG_MAX_LENGTH) {errors.textContent = `Use at most ${ORG_MAX_LENGTH} characters for your organization name.`;return;}
       ev.target.disabled=true;

@@ -8,10 +8,16 @@ import { makeId } from './model.js';
 
 const PREFS_KEY = 'mktdemo.prefs', DRAFT_KEY = 'mktdemo.draft';
 let externalSave = false;
+// A failed write must never discard work this page has seen on disk.
+let hadSnapshot = false;
 let state = null, persisted = null, persistedRevision = 0, memOnly = false, tabPrefs = null, prefs = null, draftMem = null;
 const TAB_KEY = 'mktdemo.tab-role', PENDING = 'mktdemo.pending-write';
 let writeSeq = 0, dataLocked = true, unlockedWrite = false;
 const rolePrefs = ['staff', 'role', 'actingAs'];
+
+const asideKey = STORE_KEY + '.unreadable';
+let unreadable = false;
+export const hasUnreadableCopy = () => unreadable;
 
 const feedbackKey = 'mktdemo.feedback';
 let feedbackMemory = null;
@@ -78,7 +84,9 @@ function storedSnapshot() {
   try {
     const storage = box('localStorage');
     if (!storage) throw new Error('Storage unavailable');
-    return storage.getItem(STORE_KEY) ?? null;
+    const raw = storage.getItem(STORE_KEY) ?? null;
+    hadSnapshot ||= raw !== null;
+    return raw;
   } catch {
     memOnly = true;
     return undefined;
@@ -87,6 +95,7 @@ function storedSnapshot() {
 export function init(now = new Date(), {preview = false, resume = false} = {}) {
   const raw = storedSnapshot();
   if (!resume) {
+    unreadable = !!readJson('localStorage', asideKey);
     prefs = readJson('localStorage', PREFS_KEY) || {};
     tabPrefs = raw === null ? null : readJson('sessionStorage', TAB_KEY);
     if (!tabPrefs) {
@@ -109,7 +118,11 @@ export function init(now = new Date(), {preview = false, resume = false} = {}) {
     return;
   }
   loadSamples(now);
-  persist();
+  const backedUp = !raw || writeJson('localStorage', asideKey, raw);
+  unreadable ||= !!raw && backedUp;
+  persisted = backedUp ? raw ?? null : null;
+  if (backedUp) persist();
+  else memOnly = true;
 }
 function loadSamples(now) {
   state = fresh(now);
@@ -182,18 +195,25 @@ export function syncLatest() {
   const raw = storedSnapshot();
   return raw !== persisted && installExternal(raw, true);
 }
-function persist() {
-  state.revision = (Number.isSafeInteger(state.revision) ? state.revision : 0) + 1;
-  const raw = JSON.stringify(state);
+function persist(next = state, resetting = false) {
+  next.revision = (Number.isSafeInteger(next.revision) ? next.revision : 0) + 1;
+  const raw = JSON.stringify(next);
   try {
     const storage = box('localStorage');
     if (!storage) throw new Error('Storage unavailable');
+    if (!resetting && persisted === null && storage.getItem(STORE_KEY) != null) {
+      hadSnapshot = true;
+      throw new Error('Unreadable data');
+    }
     storage.setItem(STORE_KEY, raw);
+    hadSnapshot = true;
     persisted = raw;
-    persistedRevision = state.revision;
+    persistedRevision = next.revision;
     unlockedWrite = !dataLocked;
+    return true;
   } catch {
     memOnly = true;
+    return false;
   }
 }
 export function save({quiet = false} = {}) {
@@ -207,27 +227,71 @@ export function save({quiet = false} = {}) {
     return current;
   });
 }
-export function reset(now = new Date()) {
+export const nextCounter = () => state.counter;
+
+export function replaceTrial(data, localRequests = state.requests) {
+  return withDataLock(() => {
+    if (syncLatest() || state.requests !== localRequests) return 'changed';
+    const saved = upgrade({...data, notices:[], mail:[], seq:2, revision:persistedRevision + 1});
+    const raw = JSON.stringify(saved);
+    const storage = box('localStorage');
+    try {
+      if (!storage) return 'blocked';
+      if (storage.getItem(STORE_KEY) !== persisted) return 'changed';
+      storage.setItem(STORE_KEY, raw);
+    } catch (error) { return error?.name === 'QuotaExceededError' ? 'full' : 'blocked'; }
+    state = saved;
+    hadSnapshot = true;
+    persisted = raw;
+    persistedRevision = saved.revision;
+    setActivities(saved.activities);
+    return null;
+  });
+}
+
+export async function reset(now = new Date()) {
   syncLatest();
-  const revision = state?.revision;
-  state = {...fresh(now), revision};
-  setActivities(state.activities); persist(); clearDraft(); clearFiles(); writeFeedback(null);
+  const next = {...fresh(now), revision:state?.revision};
+  const inMemory = !persist(next, true);
+  if (inMemory && (hadSnapshot || unreadable)) return 'write';
+  state = next;
+  setActivities(next.activities);
+  const asideCleared = writeJson('localStorage', asideKey, null);
+  if (asideCleared) unreadable = false;
+  clearDraft();
+  const feedbackCleared = writeFeedback(null);
+  const filesCleared = await clearFiles();
+  return (inMemory || asideCleared && feedbackCleared) && filesCleared ? null : 'cleanup';
 }
 export const memoryOnly = () => memOnly;
 export const requests = () => state.requests;
 export const find = id => state.requests.find(r => r.id === id);
 export const exampleId = () => state.requests[0].id;
 export const peekId = (now = new Date()) => makeId(state.counter, now);
-export function add(req, now = new Date(), prepare) {
+export function addMany(rows, now, prepare, requireDisk = false) {
   syncLatest();
-  const area = eventArea(req.event);
-  req.event.areaId = area?.id || '';
-  req.event.areaName = area?.name || '';
-  req.id = makeId(state.counter++, now);
-  prepare?.(req);
-  state.requests.push(req);
+  const added = rows.map((req, index) => {
+    const area = eventArea(req.event);
+    req.event.areaId = area?.id || '';
+    req.event.areaName = area?.name || '';
+    req.id = makeId(state.counter + index, now);
+    prepare?.(req);
+    return req;
+  });
+  if (requireDisk) {
+    const next = {...state, counter:state.counter + added.length, requests:[...state.requests, ...added]};
+    if (!persist(next) && (hadSnapshot || unreadable)) return null;
+    state = next;
+    return added;
+  }
+  state.counter += added.length;
+  state.requests.push(...added);
   persist();
-  return req;
+  return added;
+}
+
+export function add(req, now = new Date(), prepare) {
+  return addMany([req], now, prepare)[0];
 }
 
 // Windows keep their own role. Local preferences seed new windows.

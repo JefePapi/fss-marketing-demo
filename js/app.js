@@ -1,5 +1,5 @@
 // Hash router and page shell. No network calls anywhere in this app.
-import { h, select, closeSheet, confirmSheet, closeConfirmation, preserveViewPosition, toast } from './ui.js';
+import { h, select, closeSheet, closeConfirmation, preserveViewPosition, toast } from './ui.js';
 import { THEMES, currentTheme, setTheme, initTheme, themeStepArt, themeBrand } from './theme.js';
 import { mailFor, mailUnread } from './actions.js';
 import { initFeedbackControls } from './feedback-controls.js';
@@ -54,6 +54,7 @@ const VIEWS = {
         });
     }
   },
+  try: lazyView(() => import('./lazy/try.js'), 'tryView'),
   mail: lazyView(() => import('./lazy/mail.js'), 'mailView'),
   calendar: lazyView(() => import('./lazy/calendar.js'), 'calendarView'),
 };
@@ -78,11 +79,16 @@ function go(hash, replace) {
 function setStaff(on) { store.pref('staff', !!on); if(!on)store.pref('role','marketing'); }
 
 function resetDemo(from) {
-  confirmSheet('Clear everything you added in this browser?', 'Yes, reset the demo', async () => {
-    await store.withFeedbackLock(() => store.withDataLock(() => store.reset())); dropDraft(); dropActivityDraft();
-    toast('Demo data is back to the samples.');
-    if (location.hash === '#/about' || location.hash.startsWith('#/staff?') || location.hash === '#/staff') render(); else go('#/');
-  }, from);
+  import('./lazy/trial-data.js').then(({confirmReset}) => {
+    if (!from.isConnected) return;
+    confirmReset(from, async () => {
+      const problem = await store.withFeedbackLock(() => store.withDataLock(() => store.reset()));
+      if (problem === 'write') return toast('Reset could not save the samples. Your work was kept.');
+      dropDraft(); dropActivityDraft();
+      toast(problem ? 'Samples restored. Some browser data could not be cleared.' : 'Demo data is back to the samples.');
+      if (['#/about','#/try','#/staff'].includes(location.hash) || location.hash.startsWith('#/staff?')) render(); else go('#/');
+    });
+  }).catch(() => toast('Reset could not open. Please try again.'));
 }
 
 function drawNav(ctx) {
@@ -128,12 +134,15 @@ function drawTrialBar(ctx) {
     else if (ctx.staffSide) go('#/status/' + requestId);
     else go(requestId ? '#/staff/' + requestId : '#/staff');
   };
+  if (ctx.parts[0] === 'try' && !store.pref('guideSeen')) store.pref('guideSeen', true);
   trialBar.replaceChildren(h('span', {id:'role-now'}, role),
     h('div', {class:'trial-actions'},
       h('button', {class:'btn', type:'button', id:'role-switch', onclick:switchSide},
         ctx.staffSide ? 'Switch to Requester' : 'Switch to Marketing'),
       h('a', {id:'nav-mail', href:'#/mail', 'aria-current':ctx.parts[0] === 'mail' ? 'page' : null},
-        'Mail (demo)', h('span', {id:'mail-count', class:'count', 'aria-label':'Unread mail'}, unreadMail(ctx)))));
+        'Mail (demo)', h('span', {id:'mail-count', class:'count', 'aria-label':'Unread mail'}, unreadMail(ctx))),
+      h('a', {id:'try-link', href:'#/try', 'aria-current':ctx.parts[0] === 'try' ? 'page' : null},
+        store.pref('guideSeen') ? 'Guide' : 'New here? Try the step-by-step guide')));
 }
 
 async function render(opts = {}) {
@@ -161,6 +170,7 @@ async function render(opts = {}) {
   root.classList.toggle('readonly', readonly);
   $('about-link').hidden = readonly;
   $('store-note').hidden = !store.memoryOnly();
+  $('trial-data-note').hidden = readonly || !store.hasUnreadableCopy();
   drawNav(ctx);
   drawTrialBar(ctx);
   activeContext = ctx;
@@ -231,7 +241,8 @@ window.addEventListener('designerror', () => {
 const trialBar = h('div', {id:'trial-bar'});
 const staleNote = h('p', {id:'stale-note', class:'note', role:'status', hidden:true},
   'Another window changed this request. Please do your last step again.');
-$('app').before(trialBar, staleNote);
+$('app').before(trialBar, staleNote, h('p', {id:'trial-data-note', class:'note', role:'status', hidden:true},
+  'This version could not read older demo data. The old copy is kept in this browser.'));
 
 function isAreaEditor(parts) {
   return parts[0] === 'activities' && parts[2] === 'areas' &&
@@ -247,10 +258,13 @@ function refreshExternal() {
   }
   render({external:true});
 }
+const openingStaff = parse().parts[0] === 'staff';
 let dataStarted = false, preview = false, timer;
 const dataReady = store.withDataLock(() => {
   dataStarted = true;
-  return store.init(undefined, {resume:preview});
+  const stale = store.init(undefined, {resume:preview});
+  if (!preview && openingStaff && !store.pref('staff')) setStaff(true);
+  return stale;
 });
 const ready = Promise.all([dataReady, initTheme()]);
 const deadline = new Promise(resolve => { timer = setTimeout(resolve, 1500); });
@@ -261,6 +275,7 @@ clearTimeout(timer);
 if (!dataStarted) {
   preview = true;
   store.init(undefined, {preview:true});
+  if (openingStaff && !store.pref('staff')) setStaff(true);
 }
 dataReady.then(stale => {
   if (preview) refreshExternal();

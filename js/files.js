@@ -15,14 +15,15 @@ function db() {
   });
   return opening;
 }
-async function write(id, blob) {
+export async function writeFileBytes(id, blob) {
   memory.set(id, blob);
   try { const d = await db(); await new Promise((resolve,reject) => {
     const t = d.transaction('files', 'readwrite'); t.objectStore('files').put(blob,id);
     t.oncomplete = resolve; t.onerror = () => reject(t.error); t.onabort = () => reject(t.error);
   }); memory.delete(id); } catch { unavailable = true; }
 }
-async function read(id) {
+export async function readFileBytes(id) {
+  if (!id) return;
   try { const d = await db(); const result = await new Promise((resolve,reject) => {
     const r = d.transaction('files').objectStore('files').get(id); r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error);
   }); return result || memory.get(id); } catch { return memory.get(id); }
@@ -33,7 +34,16 @@ async function removeFile(id) {
 }
 export async function clearFiles() {
   memory.clear();
-  try { const d = await db(); d.transaction('files','readwrite').objectStore('files').clear(); } catch { unavailable = true; }
+  try {
+    const d = await db();
+    await new Promise((resolve, reject) => {
+      const tx = d.transaction('files','readwrite');
+      tx.objectStore('files').clear();
+      tx.oncomplete = resolve;
+      tx.onabort = () => reject(tx.error);
+    });
+    return true;
+  } catch { unavailable = true; return false; }
 }
 export function filePicker(id, files, changed = () => {}) {
   const list = h('div', { class: 'stack' }), err = h('p', { class: 'err', id: id + '-err', role: 'status' });
@@ -51,7 +61,7 @@ export function filePicker(id, files, changed = () => {}) {
       if (files.length >= 25) { errors.push(f.name + ': max 25 files.'); continue; }
       if (f.size > 15*1024*1024) { errors.push(f.name + ': exceeds 15 MB.'); continue; }
       if (!TYPES.includes(ext)) { errors.push(f.name + ': file type not allowed.'); continue; }
-      const id = crypto.randomUUID(); await write(id,f);
+      const id = crypto.randomUUID(); await writeFileBytes(id,f);
       files.push({id,name:f.name,size:f.size,type:f.type});
     }
     err.textContent = errors.join(' '); control.value = ''; control.disabled = false; pending--; changed(); draw();
@@ -59,11 +69,17 @@ export function filePicker(id, files, changed = () => {}) {
   return h('div', { class:'field' }, h('label', { for:id }, 'Add pictures or files (optional)'),
     h('p', { class:'hint', id: id === 'f-files' || id === 'o-files' ? 'file-limits' : id+'-limits' },limits), control, err, note, list);
 }
+export const SAVED_FILE_NOTE = 'File not kept in saved copies';
+
 export function attachments(files = []) {
-  return h('div', { class:'stack' }, files.map(f => h('div', { 'data-test':'attachment', class:'row wrap' },f.name,
-    h('button', { type:'button', class:'btn', 'data-test':'attachment-download', onclick: async () => {
-      const blob = await read(f.id);
-      if (blob) download(f.name, f.type || 'application/octet-stream', blob);
-      else alert('These file bytes are no longer available in this browser.');
-    }},'Download'))));
+  return h('div', { class:'stack' }, files.map(file => {
+    const missing = () => h('span', {class:'sub'}, SAVED_FILE_NOTE);
+    return h('div', { 'data-test':'attachment', class:'row wrap' }, file.name,
+      file.id ? h('button', { type:'button', class:'btn', 'data-test':'attachment-download', onclick: async event => {
+        const button = event.currentTarget;
+        const blob = await readFileBytes(file.id);
+        if (blob) download(file.name, file.type || 'application/octet-stream', blob);
+        else button.replaceWith(missing());
+      }}, 'Download') : missing());
+  }));
 }

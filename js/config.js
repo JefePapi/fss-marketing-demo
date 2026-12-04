@@ -1,6 +1,7 @@
 // Fixed lists and labels. Everything here is sample data for the demo.
 export const VERSION = 1;
 export const STORE_KEY = 'mktdemo.v1';
+export const STORAGE_LIMIT = 'Saved in this browser on this device only. It is gone if browser data is cleared, in a private window, or after Reset. Other people and other devices cannot see it.';
 
 // SAMPLE RULE: the agency sets the real lead time. 60 calendar days before the event.
 export const LEAD_DAYS = 60;

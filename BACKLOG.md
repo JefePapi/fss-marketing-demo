@@ -617,3 +617,89 @@ are also Phase 2 items.
   accounts, requester status-page hours, prefilled activity-request link remain out
   of scope. Owner may revise S56 to reflect partial activity administration; parity
   inventory rows were deliberately unchanged.
+
+## 23. MSB-13 PR D — trial guide, saved work and practice requests
+
+Opened 2026-12-04 under the MSB-13 PR D brief for items 4, 5 and 9.
+PR C at `0d4c6a8` provides the role strip, mailbox and shared printing.
+Its recorded baseline is 97 unit, 90 relay, 646 Playwright including 69
+Firefox, and 5 skips. The PR #9 squash on main has the same tree as C.
+
+**PR #10 fix round 1 opened (2026-12-04).** Tester failed and the refuter
+confirmed that the demo refuses its own copies after area edits. PR D starts
+at `689dfe7` on PR C `0d4c6a8`.
+
+**Round 1 close-out (2026-12-04).** Saved-work files now round-trip after area
+edits and with fractional quantities. Save validates its own output. Load
+keeps matching local files and reports missing ones. The validation guards,
+Reset warning, storage failure message, phone strip and Guide print view
+have regression coverage. Ready for independent re-review.
+
+The round 1 run recorded 100 unit, 90 relay, 682 Playwright passes with 5 skips, and 69 Firefox passes. No failures or new skipped names.
+The round 1 peak was 201,236 bytes in Night Wall Light, 3,764 below 205,000 and 18,764 below 220,000. The five design totals are Night Wall 199,448, Night Wall Light 201,236, Mission Control 199,613, Ribbon Glass 199,204, Current 199,519 bytes.
+Syntax and file-format checks pass. The README checklist records 13 PASS,
+0 FAIL and 2 N/A. The relay tree matches the starting D head, PR C and main.
+
+**Quantity form follow-up opened (2026-12-04).** PR #10 starts at `d4d1387`.
+The shared print fields on D and production main omit a number step, so
+the browser flags 2.5 even though the form sends it. Keep decimal quantities
+valid, show invalid quantities inline, and add the two Tester save files
+as load regressions.
+
+**Quantity form implementation close-out (2026-12-04).** The shared print
+fields accept decimal quantities and show a plain-language error for invalid
+entries before continuing or sending. Both original Tester files load after
+Reset. Chromium desktop and phone passed the four focused cases. Removing
+the decimal step failed the named 2.5 round-trip test on both. The post-push
+suite, size and security evidence is in the PR D round 1 result file.
+
+**PR #10 fix round 2 opened (2026-12-04).** The Tester failed and the
+refuter found open majors at `65d447f` on main `fbfdfd0`. Round 2
+covers the Manager's seven required fixes and four minor findings.
+
+**Round 2 close-out (2026-12-04).** Print quantities use the typed decimal
+separator and pass the same range checks on Send and Load. Load refuses lost
+facility references and keeps correctly scoped local attachments through
+merges and older copies. Reset and Practice report failed writes. Fresh
+Home fits the guide link in two lines at 390 px. Local changes are ready for
+independent re-review.
+
+The final run recorded 100 unit, 90 relay, 736 Playwright passes with 5 skips, and 75 Firefox passes.
+Peak initial size is 204,107 bytes in Night Wall Light.
+
+| Design | Initial bytes |
+|---|---:|
+| Night Wall | 202,319 |
+| Night Wall Light | 204,107 |
+| Mission Control | 202,484 |
+| Ribbon Glass | 202,075 |
+| Current | 202,390 |
+
+The 1,874 shared-byte increase projects the E-tip Night Wall Light peak to
+204,257 bytes, 743 below the 205,000 cap. Relay matches main byte for byte.
+The README security checklist records 13 PASS, 0 FAIL and 2 N/A.
+
+**Round 2 refuter follow-up opened (2026-12-04).** Fable 5.2 refuted
+`726b8b5` with three majors. Cover grouped print quantities, Reset and
+Practice in memory-only sessions, and Save for older print quantities.
+
+**Round 2 refuter follow-up close-out (2026-12-04).** Grouped print
+quantities round-trip for event, caller and outside requests. Reset and
+Practice work in memory and still report failed writes over saved data.
+Save omits legacy zeros and offers a copy with blanks for invalid
+quantities after confirmation. The strict Load range stays in force.
+
+The final run recorded 100 unit, 90 relay, 760 Playwright passes with 5 skips, and 81 Firefox passes.
+Peak initial size is 204,506 bytes in Night Wall Light.
+
+| Design | Initial bytes |
+|---|---:|
+| Night Wall | 202,718 |
+| Night Wall Light | 204,506 |
+| Mission Control | 202,883 |
+| Ribbon Glass | 202,474 |
+| Current | 202,789 |
+
+The 399-byte increase from `726b8b5` puts the projected E peak at
+204,656 bytes, with 344 bytes under the cap. No new failing test names.
+The README checklist records 13 PASS, 0 FAIL and 2 N/A.
