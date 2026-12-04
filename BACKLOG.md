@@ -602,6 +602,8 @@ are also Phase 2 items.
 - Build in order: cross-window updates, role strip, demo mailbox, outside organization in calendar exports, staff request for a caller, print layout. Cover n4, n5, n7, n9 and n10.
 - Merged-main baseline: 92 unit, 90 relay, 598 parity with 5 skips, 69 standalone Firefox. All 43 JavaScript files passed syntax checks. Initial bytes by design: Night Wall 191,434, Night Wall Light 193,222, Mission Control 191,599, Ribbon Glass 191,190, Current 191,505.
 
+**Builder close-out, 4 Dec 2026.** PR C items 1, 2, 3, 6, 7 and 8 are ready for independent review. The verified implementation is `9527e66`. Unit 96 vs 92, relay 90 vs 90, parity 628 vs 598 with the same five skips, and standalone Firefox 69 vs 69. All tracked JavaScript passed syntax checks. The five mutation tests failed with their changes and passed after reversion. The largest initial design is 204,889 bytes, below the 205,000-byte handoff cap. The three 36-sample calendar exports and the relay match main byte for byte. The README security checklist has 13 PASS, 0 FAIL and 2 N/A. No deployment or merge.
+
 ## Parking lot
 - Pointer-following light on glass cards (cut per the plan's cut order).
 - Real shared storage so every visitor sees the same calendar (needs a hosting answer).
