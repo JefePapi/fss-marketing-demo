@@ -976,6 +976,64 @@ test('saving stops before downloading an unreadable copy', async ({page}) => {
   expect(downloads).toEqual([]);
 });
 
+async function olderPrintRequest(page, quantity) {
+  await page.goto('./#/request');
+  const id = await sendEvent(page, {quantity:'2.5'});
+  await page.evaluate(({key, id, quantity}) => {
+    const data = JSON.parse(localStorage.getItem(key));
+    data.requests.find(row => row.id === id).jobs[0].details = {
+      sizes:['A4', 'A3'], qty:{A4:quantity, A3:25}, inHand:'',
+    };
+    localStorage.setItem(key, JSON.stringify(data));
+  }, {key:STORE_KEY, id, quantity});
+  await page.goto('./#/try');
+  await page.reload();
+  return id;
+}
+
+test('both Save buttons turn a legacy zero into a blank in a loadable copy', async ({page}) => {
+  const id = await olderPrintRequest(page, 0);
+  const stored = await storedWork(page);
+  const bytes = await downloadTrial(page);
+  await at(page, 'reset-demo').click();
+  const download = page.waitForEvent('download', {timeout:5000});
+  await at(page, 'reset-save-first').click();
+  const beforeReset = await readFile(await (await download).path());
+  for (const copy of [bytes, beforeReset]) {
+    const {details} = JSON.parse(copy).requests.find(row => row.id === id).jobs[0];
+    expect(details).toEqual({sizes:['A4', 'A3'], qty:{A3:25}, inHand:''});
+  }
+  expect(await storedWork(page)).toBe(stored);
+  await at(page, 'confirm-yes').click();
+  await expect(at(page, 'toast')).toHaveText('Demo data is back to the samples.');
+  await loadTrial(page, beforeReset);
+  expect((await requestData(page, id)).jobs[0].details.qty).toEqual({A3:25});
+});
+
+test('both Save buttons explain legacy out-of-range quantities and offer a copy with blanks', async ({page}) => {
+  const id = await olderPrintRequest(page, 5001);
+  const stored = await storedWork(page);
+  const downloads = [];
+  page.on('download', download => downloads.push(download));
+
+  await at(page, 'trial-save').click();
+  await expect(preview(page)).toContainText('Print quantities must be from 1 to 5,000.');
+  await at(page, 'sheet-close').click();
+  await at(page, 'reset-demo').click();
+  await at(page, 'reset-save-first').click();
+  await expect(preview(page)).toContainText('Print quantities must be from 1 to 5,000.');
+  expect(downloads).toEqual([]);
+
+  const download = page.waitForEvent('download', {timeout:5000});
+  await page.getByRole('button', {name:'Save with blanks'}).click();
+  const bytes = await readFile(await (await download).path());
+  const {details} = JSON.parse(bytes).requests.find(row => row.id === id).jobs[0];
+  expect(details).toEqual({sizes:['A4', 'A3'], qty:{A3:25}, inHand:''});
+  expect(await storedWork(page)).toBe(stored);
+  await loadTrial(page, bytes);
+  expect((await requestData(page, id)).jobs[0].details.qty).toEqual({A3:25});
+});
+
 test('load keeps local request and reply files and labels missing files after Reset', async ({page}) => {
   const attachment = (name, content) => ({name, mimeType:'text/plain', buffer:Buffer.from(content)});
   await page.goto('./#/request');
@@ -1397,6 +1455,23 @@ test('Practice does not say Added when browser storage refuses the write', async
   await expect(at(page, 'practice-add')).toHaveText('Add practice requests');
   await expect(at(page, 'practice-add')).toBeEnabled();
   expect(await storedWork(page)).toBe(stored);
+});
+
+test('Practice and Reset work when browser storage is absent', async ({page}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {value:undefined});
+    Object.defineProperty(window, 'sessionStorage', {value:undefined});
+  });
+  await page.goto('./#/try');
+  await expect(at(page, 'trial-count')).toHaveText('0');
+  await at(page, 'practice-add').click();
+  await expect(at(page, 'practice-add')).toHaveText('Added');
+  await expect(at(page, 'trial-count')).toHaveText('5');
+  await resetTrial(page);
+  await expect(at(page, 'trial-count')).toHaveText('0');
+  await at(page, 'practice-add').click();
+  await expect(at(page, 'practice-add')).toHaveText('Added');
+  await expect(at(page, 'trial-count')).toHaveText('5');
 });
 
 test('the first-visit guide link has at most two lines at 390 px', async ({page}) => {

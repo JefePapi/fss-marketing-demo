@@ -2,9 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildSeeds, holidayMap } from '../js/seed.js';
 import { calWindow, overallStatus, teamsOf, ymd } from '../js/model.js';
-import { mockBrowserStorage } from './fixtures/browser-storage.mjs';
-
-mockBrowserStorage();
 
 // Several "todays": mid-month, first of the month, last day, a year end, a leap day.
 const DAYS = [new Date(2026, 10, 17), new Date(2026, 11, 1), new Date(2027, 0, 31), new Date(2026, 11, 31), new Date(2028, 1, 29)];

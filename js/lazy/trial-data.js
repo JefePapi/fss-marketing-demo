@@ -116,6 +116,12 @@ export function trialCopy(requests, activityRows, counter, now = new Date()) {
   const metadata = files => files?.map(({name, size, type, id}) => ({name, size, type, ...(fileId(id) && {id})}));
   return {format, version:VERSION, savedAt:now.toISOString(), counter, activities:activityRows,
     requests:requests.map(row => ({...row, files:metadata(row.files),
+      jobs:row.jobs.map(job => {
+        const qty = job.details?.qty;
+        if (!record(qty)) return job;
+        const entries = Object.entries(qty).filter(([size, value]) => !SIZES.includes(size) || value !== 0);
+        return {...job, details:{...job.details, qty:Object.fromEntries(entries)}};
+      }),
       thread:row.thread.map(message => ({...message, files:metadata(message.files)}))})),
   };
 }
@@ -149,16 +155,35 @@ async function restoreLocalFiles(requests) {
   return missing;
 }
 
-function saveWork() {
-  return store.withDataLock(saveTrial);
+function saveWork(from) {
+  return store.withDataLock(() => saveTrial(from));
 }
 
-async function saveTrial() {
+function saveTrial(from) {
   store.syncLatest();
   const now = new Date();
   const data = trialCopy(store.requests(), activities(), store.nextCounter(), now);
-  const bytes = JSON.stringify(data);
   const name = 'marketing-demo-' + ymd(now) + '.json';
+  const invalid = [];
+  for (const row of data.requests) for (const job of row.jobs) {
+    const qty = job.details?.qty;
+    if (record(qty)) for (const size of SIZES) {
+      if (Object.hasOwn(qty, size) && !validQuantity(qty[size])) invalid.push({qty, size});
+    }
+  }
+  if (invalid.length) {
+    confirmSheet('Print quantities must be from 1 to 5,000. Save a separate copy with those quantities left blank?',
+      'Save with blanks', () => {
+        for (const {qty, size} of invalid) delete qty[size];
+        return downloadTrial(data, name);
+      }, from);
+    return;
+  }
+  return downloadTrial(data, name);
+}
+
+async function downloadTrial(data, name) {
+  const bytes = JSON.stringify(data);
   const size = new Blob([bytes]).size;
   if (size > MAX_TRIAL_BYTES) {
     toast('This saved copy is too big to load back. The limit is 2 MB.');
@@ -177,7 +202,7 @@ export function confirmReset(from, reset) {
   const aside = store.hasUnreadableCopy() ? ' This also deletes the old copy that was kept aside.' : '';
   confirmSheet(`Reset the demo? This clears ${countLabel(count)} you added, edits to sample work and activities, attachments, and feedback saved in this browser. Download any attachments you need before resetting.` + aside,
     'Yes, reset the demo', reset, from,
-    h('button', {class:'btn', type:'button', id:'reset-save-first', onclick:saveWork}, 'Save a copy first'));
+    h('button', {class:'btn', type:'button', id:'reset-save-first', onclick:() => saveWork(from)}, 'Save a copy first'));
 }
 
 const loadProblems = {
@@ -228,7 +253,7 @@ export function trialDataCard(ctx) {
     h('p', null, 'Requests you added in this browser: ', h('strong', {id:'trial-count'}, addedRequests(store.requests()).length)),
     h('p', null, 'Keep a copy of your requests and activities as a file. You can load it back into this demo. Saved copies keep only the names of attached files.'),
     h('div', {class:'row wrap'},
-      h('button', {class:'btn', type:'button', id:'trial-save', onclick:saveWork}, 'Save my test work'),
+      h('button', {class:'btn', type:'button', id:'trial-save', onclick:event => saveWork(event.currentTarget)}, 'Save my test work'),
       button, picker,
       h('button', {class:'btn', type:'button', id:'reset-demo', 'data-test':'reset-demo', onclick:event => ctx.resetDemo(event.currentTarget)}, 'Reset demo data')),
     status);

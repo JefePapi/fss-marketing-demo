@@ -12,7 +12,7 @@ const run = args => execFileSync(process.execPath, args, {cwd:root, env, encodin
 
 test('BACKLOG 23 records current measurements', () => {
   const backlog = readFileSync(new URL('BACKLOG.md', root), 'utf8');
-  const closeOut = backlog.split('**Round 2 close-out (2026-12-04).**').at(-1);
+  const closeOut = backlog.split('**Round 2 refuter follow-up close-out (2026-12-04).**').at(-1);
   const inventory = JSON.parse(run(['node_modules/@playwright/test/cli.js', 'test', '--list', '--reporter=json']));
   const testsByProject = {};
   function count(suite) {

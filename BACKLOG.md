@@ -678,3 +678,28 @@ Peak initial size is 204,107 bytes in Night Wall Light.
 The 1,874 shared-byte increase projects the E-tip Night Wall Light peak to
 204,257 bytes, 743 below the 205,000 cap. Relay matches main byte for byte.
 The README security checklist records 13 PASS, 0 FAIL and 2 N/A.
+
+**Round 2 refuter follow-up opened (2026-12-04).** Fable 5.2 refuted
+`726b8b5` with three majors. Cover grouped print quantities, Reset and
+Practice in memory-only sessions, and Save for older print quantities.
+
+**Round 2 refuter follow-up close-out (2026-12-04).** Grouped print
+quantities round-trip for event, caller and outside requests. Reset and
+Practice work in memory and still report failed writes over saved data.
+Save omits legacy zeros and offers a copy with blanks for invalid
+quantities after confirmation. The strict Load range stays in force.
+
+The final run recorded 100 unit, 90 relay, 760 Playwright passes with 5 skips, and 81 Firefox passes.
+Peak initial size is 204,506 bytes in Night Wall Light.
+
+| Design | Initial bytes |
+|---|---:|
+| Night Wall | 202,718 |
+| Night Wall Light | 204,506 |
+| Mission Control | 202,883 |
+| Ribbon Glass | 202,474 |
+| Current | 202,789 |
+
+The 399-byte increase from `726b8b5` puts the projected E peak at
+204,656 bytes, with 344 bytes under the cap. No new failing test names.
+The README checklist records 13 PASS, 0 FAIL and 2 N/A.

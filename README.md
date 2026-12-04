@@ -1067,17 +1067,17 @@ Totals **13 PASS, 0 FAIL, 2 N/A**.
 |---|---|---|
 | Login and permission guards | PASS | The guide selects existing demo roles. Staff, manager, read-only calendar and feedback guards still apply. |
 | Packages | PASS | The manifest and lockfile match PR C. Tests use the preinstalled, lockfile-pinned Playwright. |
-| Dependency audit | PASS | Round 2 full and production-only registry audits reported zero vulnerabilities. |
+| Dependency audit | PASS | Full and production-only registry audits reported zero vulnerabilities in round 2 and the refuter follow-up. |
 | Secrets and sample data | PASS | New fixtures use made-up requests and example.com addresses. No credentials were added. |
 | Outbound data | PASS | The trial file is downloaded and read locally. The guide and practice requests use local modules and browser state. Feedback retains the approved network path. |
 | Typed text | PASS | Imported titles, replies and other fields render with the existing text-node builders. The round-trip browser test checks literal markup. |
 | Spreadsheet formula neutralization | PASS | CSV and XLS tests cover formula-like organizations. The export source and calendar headers match PR C. |
-| File formats | PASS | Save uses the same validation as Load. The reader checks extension, size, version, nested shapes, print quantities, facility references and merge chains. Payloads contain attachment names and opaque IDs, with bytes kept in this browser. Tests reject prototype keys and pin the 2 MB boundary. Syntax, UTF-8 and PNG checks pass. |
+| File formats | PASS | Save uses the same validation as Load. Legacy zero quantities become blanks, and invalid quantities require explicit confirmation before saving a copy with blanks. The reader checks extension, size, version, nested shapes, print quantities, facility references and merge chains. Payloads contain attachment names and opaque IDs, with bytes kept in this browser. Tests reject prototype keys and pin the 2 MB boundary. Syntax, UTF-8 and PNG checks pass. |
 | CSP, CORS and Turnstile | PASS | Both HTML entry points and the relay tree match PR C and merged main. |
 | Artwork and official marks | PASS | The five designs retain their local artwork. Screenshot references use sample screens. |
 | Search indexing | PASS | HTML noindex directives and robots.txt match the base. |
 | Demo labels and hooks | PASS | Browser checks cover the guide, banner, footer, 44 px controls, 14 px phone strip text, role selection and staff tools on normal and outside requests. Print keeps the banner and footer. |
-| Browser data and Reset | PASS | Invalid imports and failed Load and Reset writes retain prior work. An older copy can be followed by a newer one and recover its local files. A request can download an imported attachment only after checking its recorded request scope and attachment ID. Successful Reset clears the saved work and local file links. |
+| Browser data and Reset | PASS | Invalid imports and failed writes over stored work retain prior work. Reset and Practice work in a session without saved storage. Saving a copy preserves browser data. An older copy can be followed by a newer one and recover its local files. A request can download an imported attachment only after checking its recorded request scope and attachment ID. Successful Reset clears the saved work and local file links. |
 | Production data | N/A | Production inspection read public static files and GitHub refs. |
 | Real email delivery | N/A | The guide uses the simulated mailbox. |
 

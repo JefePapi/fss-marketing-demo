@@ -8,6 +8,8 @@ import { makeId } from './model.js';
 
 const PREFS_KEY = 'mktdemo.prefs', DRAFT_KEY = 'mktdemo.draft';
 let externalSave = false;
+// A failed write must never discard work this page has seen on disk.
+let hadSnapshot = false;
 let state = null, persisted = null, persistedRevision = 0, memOnly = false, tabPrefs = null, prefs = null, draftMem = null;
 const TAB_KEY = 'mktdemo.tab-role', PENDING = 'mktdemo.pending-write';
 let writeSeq = 0, dataLocked = true, unlockedWrite = false;
@@ -82,7 +84,9 @@ function storedSnapshot() {
   try {
     const storage = box('localStorage');
     if (!storage) throw new Error('Storage unavailable');
-    return storage.getItem(STORE_KEY) ?? null;
+    const raw = storage.getItem(STORE_KEY) ?? null;
+    hadSnapshot ||= raw !== null;
+    return raw;
   } catch {
     memOnly = true;
     return undefined;
@@ -197,8 +201,12 @@ function persist(next = state, resetting = false) {
   try {
     const storage = box('localStorage');
     if (!storage) throw new Error('Storage unavailable');
-    if (!resetting && persisted === null && storage.getItem(STORE_KEY)) throw new Error('Unreadable data');
+    if (!resetting && persisted === null && storage.getItem(STORE_KEY) != null) {
+      hadSnapshot = true;
+      throw new Error('Unreadable data');
+    }
     storage.setItem(STORE_KEY, raw);
+    hadSnapshot = true;
     persisted = raw;
     persistedRevision = next.revision;
     unlockedWrite = !dataLocked;
@@ -233,6 +241,7 @@ export function replaceTrial(data, localRequests = state.requests) {
       storage.setItem(STORE_KEY, raw);
     } catch (error) { return error?.name === 'QuotaExceededError' ? 'full' : 'blocked'; }
     state = saved;
+    hadSnapshot = true;
     persisted = raw;
     persistedRevision = saved.revision;
     setActivities(saved.activities);
@@ -243,7 +252,8 @@ export function replaceTrial(data, localRequests = state.requests) {
 export async function reset(now = new Date()) {
   syncLatest();
   const next = {...fresh(now), revision:state?.revision};
-  if (!persist(next, true)) return 'write';
+  const inMemory = !persist(next, true);
+  if (inMemory && (hadSnapshot || unreadable)) return 'write';
   state = next;
   setActivities(next.activities);
   const asideCleared = writeJson('localStorage', asideKey, null);
@@ -251,7 +261,7 @@ export async function reset(now = new Date()) {
   clearDraft();
   const feedbackCleared = writeFeedback(null);
   const filesCleared = await clearFiles();
-  return asideCleared && feedbackCleared && filesCleared ? null : 'cleanup';
+  return (inMemory || asideCleared && feedbackCleared) && filesCleared ? null : 'cleanup';
 }
 export const memoryOnly = () => memOnly;
 export const requests = () => state.requests;
@@ -270,7 +280,7 @@ export function addMany(rows, now, prepare, requireDisk = false) {
   });
   if (requireDisk) {
     const next = {...state, counter:state.counter + added.length, requests:[...state.requests, ...added]};
-    if (!persist(next)) return null;
+    if (!persist(next) && (hadSnapshot || unreadable)) return null;
     state = next;
     return added;
   }

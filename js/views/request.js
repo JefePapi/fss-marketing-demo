@@ -138,10 +138,11 @@ export const draftFromEvent = e => ({
 
 // A text control preserves either decimal separator across browsers.
 function parseQuantity(raw) {
+  if (typeof raw === 'number') return raw;
   const value = String(raw ?? '').trim();
   if (!value) return undefined;
-  return /^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:e[+-]?\d+)?$/i.test(value)
-    ? Number(value.replace(',', '.')) : NaN;
+  return /^[+-]?\d+(?:[.,]\d{1,3})?$/.test(value)
+    ? Number(value.replace(/[.,](?=\d{3}$)/, '').replace(',', '.')) : NaN;
 }
 export const validQuantity = value => typeof value === 'number' && value >= 1 && value <= 5000;
 const quantitiesFor = d => d.sizes.map(size => [size, parseQuantity(d.qty[size])]);

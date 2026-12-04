@@ -33,6 +33,7 @@ async function removeFile(id) {
   try { const d = await db(); d.transaction('files','readwrite').objectStore('files').delete(id); } catch { /* Memory-only pick already removed. */ }
 }
 export async function clearFiles() {
+  memory.clear();
   try {
     const d = await db();
     await new Promise((resolve, reject) => {
@@ -41,7 +42,6 @@ export async function clearFiles() {
       tx.oncomplete = resolve;
       tx.onabort = () => reject(tx.error);
     });
-    memory.clear();
     return true;
   } catch { unavailable = true; return false; }
 }
