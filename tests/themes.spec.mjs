@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-const ids = ['a', 'a-light', 'b', 'c', 'current'];
+const ids = ['a', 'a-light', 'b', 'c', 'current', 'original'];
 const key = 'mktdemo.theme';
 const saved = page => page.evaluate(key => localStorage.getItem(key), key);
 const option = (page, id) => page.locator(`[data-test=theme-option][data-theme="${id}"]`);
@@ -24,6 +24,18 @@ test.describe('Theme resolution', () => {
     await expect(page.locator('#theme-select')).toHaveValue('b');
   });
 
+  test('Both Original Site aliases override the saved design and persist the canonical ID', async ({page}) => {
+    for (const alias of ['classic', 'original-site']) {
+      await page.goto('./?theme=c');
+      await page.goto('./?theme=' + alias + '#/request');
+      await selected(page, 'original');
+      await expect(page.locator('#theme-select')).toHaveValue('original');
+      expect(await saved(page)).toBe('original');
+      await page.goto('./?theme=unknown#/request');
+      await selected(page, 'original');
+    }
+  });
+
   test('An invalid parameter falls through to the default or saved design', async ({ page }) => {
     await page.goto('./?theme=unknown');
     await selected(page, 'a');
@@ -37,21 +49,24 @@ test.describe('Theme resolution', () => {
 
 test('Home picker switches by keyboard without a reload and keeps the address shareable', async ({ page }) => {
   await page.goto('./?demo=1&theme=a#/');
-  await expect(page.locator('[data-test=theme-picker] [data-test=theme-option]')).toHaveCount(5);
+  await expect(page.locator('[data-test=theme-picker] [data-test=theme-option]')).toHaveCount(6);
   await page.evaluate(() => { window.themeSwitchMarker = 'same document'; });
-  const card = option(page, 'a-light');
+  const card = option(page, 'original');
+  await expect(card).toHaveText('Original SiteNavy header and white panels.');
+  await expect.poll(() => card.locator('img').evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
   await card.focus();
+  await expect(card).toHaveCSS('outline-style', 'solid');
   await card.press('Enter');
-  await selected(page, 'a-light');
+  await selected(page, 'original');
   await expect(card).toHaveAttribute('aria-pressed', 'true');
   expect(await card.evaluate(button => button.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
   expect(await page.evaluate(() => window.themeSwitchMarker)).toBe('same document');
-  expect(await saved(page)).toBe('a-light');
+  expect(await saved(page)).toBe('original');
   const url = new URL(page.url());
-  expect(url.searchParams.get('theme')).toBe('a-light');
+  expect(url.searchParams.get('theme')).toBe('original');
   expect(url.searchParams.get('demo')).toBe('1');
   expect(url.hash).toBe('#/');
-  await expect(page.locator('#theme-select')).toHaveValue('a-light');
+  await expect(page.locator('#theme-select')).toHaveValue('original');
 });
 
 test('The Pages fallback keeps a shared design and read-only route', async ({ page }) => {
@@ -65,7 +80,7 @@ test('The Pages fallback keeps a shared design and read-only route', async ({ pa
 test('Banner changes design on the queue and on a read-only calendar', async ({ page }) => {
   for (const [route, from, to] of [
     ['#/staff?show=all', 'a-light', 'b'],
-    ['#/calendar?readonly=1&view=month', 'current', 'c'],
+    ['#/calendar?readonly=1&view=month', 'current', 'original'],
   ]) {
     await page.goto('./?theme=' + from + route);
     const control = page.locator('#demo-banner select#theme-select[data-test=theme-select]');
@@ -79,12 +94,13 @@ test('Banner changes design on the queue and on a read-only calendar', async ({ 
     if (route.includes('readonly')) {
       await expect(page.locator('html')).toHaveClass(/readonly/);
       await expect(page.locator('#staff-toggle')).toHaveCount(0);
+      await expect(page.locator('#trial-bar')).toBeHidden();
     }
   }
 });
 
 test('A delayed stylesheet keeps the current design visible and preserves the request draft', async ({ page }) => {
-  await page.goto('./?theme=current#/request');
+  await page.goto('./?demo=1&theme=original#/request');
   await page.locator('#f-name').fill('Sample Planner');
   let release;
   const gate = new Promise(resolve => { release = resolve; });
@@ -96,21 +112,26 @@ test('A delayed stylesheet keeps the current design visible and preserves the re
   await page.locator('#theme-select').selectOption('b');
   await pending;
   try {
-    await selected(page, 'current');
+    await selected(page, 'original');
     await expect(page.locator('#f-name')).toBeVisible();
     expect(await page.evaluate(() => [...document.styleSheets].some(sheet =>
-      sheet.href?.endsWith('/theme-current.css') && !sheet.disabled))).toBe(true);
+      sheet.href?.endsWith('/theme-original.css') && !sheet.disabled))).toBe(true);
   } finally { release(); }
   await selected(page, 'b');
   await expect(page.locator('#f-name')).toHaveValue('Sample Planner');
+  await page.locator('#theme-select').selectOption({label:'Original Site'});
+  await selected(page, 'original');
+  await expect(page.locator('#f-name')).toHaveValue('Sample Planner');
+  expect(new URL(page.url()).search).toBe('?demo=1&theme=original');
+  expect(new URL(page.url()).hash).toBe('#/request');
 });
 
 test('A manager can change designs without losing the selected role', async ({ page }) => {
   await page.goto('./?theme=a#/staff');
   await page.locator('#demo-role').selectOption('mgrA');
   await expect(page.locator('#my-activities')).toBeVisible();
-  await page.locator('#theme-select').selectOption('c');
-  await selected(page, 'c');
+  await page.locator('#theme-select').selectOption('original');
+  await selected(page, 'original');
   await expect(page.locator('#demo-role')).toHaveValue('mgrA');
   await expect(page.locator('#my-activities')).toBeVisible();
   expect(new URL(page.url()).hash).toBe('#/manager');
@@ -129,11 +150,11 @@ for (const theme of ids) {
       if (/\/css\/theme-.*\.css$/.test(path)) css.add(path.split('/').pop());
     });
 
-    const family = theme === 'a-light' ? 'a' : theme;
+    const art = {'a-light':'a', original:'current'}[theme] ?? theme;
     await page.goto('./?theme=' + theme + '#/');
     await selected(page, theme);
     await expect(option(page, theme)).toHaveAttribute('aria-pressed', 'true');
-    await expect.poll(() => [...modules]).toEqual([family + '.js']);
+    await expect.poll(() => [...modules]).toEqual([art + '.js']);
     for (const [route, target] of [
       ['/', '#start-request'],
       ['/request', '#step-1'],
@@ -150,7 +171,7 @@ for (const theme of ids) {
     }
     const expectedCSS = theme === 'a-light' ? ['theme-a-light.css', 'theme-a.css'] : ['theme-' + theme + '.css'];
     expect([...css].sort()).toEqual(expectedCSS);
-    expect([...modules]).toEqual([family + '.js']);
+    expect([...modules]).toEqual([art + '.js']);
     const activeCSS = await page.evaluate(() => [...document.styleSheets]
       .map(sheet => sheet.href?.split('/').pop()).filter(name => name?.startsWith('theme-')).sort());
     expect(activeCSS).toEqual(expectedCSS);

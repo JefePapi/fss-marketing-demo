@@ -9,12 +9,13 @@ export const THEMES = [
   ['b', 'Mission Control', 'Live stats and terrain.'],
   ['c', 'Ribbon Glass', 'Ribbons and frosted glass.'],
   ['current', 'Current (liquid glass)', 'Sky-blue glass panels.'],
+  ['original', 'Original Site', 'Navy header and white panels.'],
 ].map(([id, label, description]) => ({id, label, description, thumbnail:'./img/themes/' + id + '.webp'}));
 
 export const currentTheme = () => document.documentElement.dataset.theme;
 let art;
 let revision = 0;
-const loadArt = id => import('./themes/' + (id === 'a-light' ? 'a' : id) + '.js');
+const loadArt = id => import('./themes/' + ({'a-light':'a', original:'current'}[id] || id) + '.js');
 export const themeHero = ctx => art?.hero(ctx);
 export const themeIcon = route => art?.shortcutIcon?.(route);
 export const themeArrow = () => art?.shortcutArrow?.();

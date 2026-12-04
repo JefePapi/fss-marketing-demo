@@ -1,8 +1,8 @@
 // Classic script in the head. Only allow known local assets at first paint.
 (() => {
   if (globalThis.marketingDesign) return;
-  const ids = ['a', 'a-light', 'b', 'c', 'current'];
-  const aliases = new Map([['night','a'], ['night-light','a-light'], ['mission','b'], ['ribbon','c']]);
+  const ids = ['a', 'a-light', 'b', 'c', 'current', 'original'];
+  const aliases = new Map([['night','a'], ['night-light','a-light'], ['mission','b'], ['ribbon','c'], ['original-site','original'], ['classic','original']]);
   const canonical = value => ids.includes(value) ? value : aliases.get(value);
   const fromURL = search => canonical(new URLSearchParams(search).get('theme'));
   const resolveTheme = (search, stored) => fromURL(search) || canonical(stored) || 'a';

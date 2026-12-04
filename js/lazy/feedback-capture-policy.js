@@ -5,7 +5,7 @@ import { buildActivities, buildSeeds, holidayMap } from '../seed.js';
 
 // Only public views with a known route can provide a capture.
 const PUBLIC = new Set(['', 'request', 'other', 'status', 'calendar', 'activities', 'about']);
-export const DESIGNS = new Set(['a', 'a-light', 'b', 'c', 'current']);
+export const DESIGNS = new Set(['a', 'a-light', 'b', 'c', 'current', 'original']);
 
 export function captureRoute(parts, {staff = false, detail = false} = {}) {
   const [page = ''] = parts;
@@ -37,7 +37,7 @@ const labels = {
     'What do you need?', 'Start a request', 'Choose a design', 'Quick access', 'Quick links',
     'Night Wall', 'Night Wall Light', 'Mission Control', 'Ribbon Glass', 'Current (liquid glass)',
     'Bold event posters.', 'Posters on warm paper.', 'Live stats and terrain.', 'Ribbons and frosted glass.',
-    'Sky-blue glass panels.', "Something that isn't an event", 'A website change, Flash magazine notice, or printing or design.',
+    'Sky-blue glass panels.', 'Original Site', 'Navy header and white panels.', "Something that isn't an event", 'A website change, Flash magazine notice, or printing or design.',
     'Not part of FSS? Use the same form and choose Outside organization.',
     'Hours and info', 'Activity hours, closures and contact details (sample).', 'Check on a request',
     'Use your request number.', 'See the calendar', 'The rolling 12 months.', 'Before you send', 'Sample wording',

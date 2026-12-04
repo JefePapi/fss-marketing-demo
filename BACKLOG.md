@@ -703,3 +703,9 @@ Peak initial size is 204,506 bytes in Night Wall Light.
 The 399-byte increase from `726b8b5` puts the projected E peak at
 204,656 bytes, with 344 bytes under the cap. No new failing test names.
 The README checklist records 13 PASS, 0 FAIL and 2 N/A.
+
+## 24. MSB-13 PR E — Original Site design
+
+Add Original Site as the sixth design over PR D, with the existing request and trial flows. Keep Night Wall as the default. Verify both pickers, the two share aliases, masked captures, and the 205,000-byte limit. Stack the review on PR #10.
+
+Builder close-out, 4 Dec 2026. Ready for stacked review. Original Site is available in both pickers, takes both share aliases, and keeps Night Wall as the default. It counts 179,992 initial bytes. The earlier looks each gained 150 registration bytes. Unit checks passed 100, relay 90, parity 652 with the same five skips as PR D, and Firefox 69. The security checklist in README records 13 PASS, 0 FAIL and 2 N/A. The relay tree matches PR D and merged main. No merge or deploy.

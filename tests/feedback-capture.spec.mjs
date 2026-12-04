@@ -191,8 +191,8 @@ for (const theme of themes) {
   });
 }
 
-test('The public request wizard can capture all five designs', async ({page}) => {
-  for (const theme of themes) {
+test('The public request wizard can capture all six designs', async ({page}) => {
+  for (const theme of [...themes, 'original']) {
     await page.goto('./?theme=' + theme + '#/request');
     await expect(page.locator('#step-1')).toBeVisible();
     await page.evaluate(() => scrollTo(0, 100));
@@ -225,6 +225,37 @@ for (const theme of ['a', 'a-light']) {
     }
   });
 }
+
+test('Original Site Home matches a masked browser reference', async ({page}, testInfo) => {
+  await page.route('https://fss-demo-feedback.jefepapi.workers.dev/feedback', route => route.abort());
+  await page.goto('./?theme=original#/');
+  await expect(page.locator('#start-request .btn')).toBeVisible();
+  await expect.poll(() => page.locator('#design-original img').evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
+  const header = await page.locator('.site-head').boundingBox();
+  const desktop = page.viewportSize().width === 1280;
+  const labels = ['#brand span', '#app h1'];
+  if (desktop) labels.push('#design-original strong', '#design-original small');
+  const pickerCard = desktop && await page.locator('#design-original').boundingBox();
+  const lines = await textLines(page, labels);
+  const reference = await referenceScreenshot(page, testInfo, 'capture-home-original.png', '#theme-select');
+  const result = await openCapture(page);
+  expect(result).toMatchObject({ok:true,viewport:{page:'home',theme:'original',scrollY:0}});
+  const fidelity = await imageComparison(page, result.png, reference, {box:header,geometry:{lines}});
+  expect(fidelity.different).toBeLessThan(.08);
+  for (const {referenceInk, match} of fidelity.lines) {
+    expect(referenceInk).toBeGreaterThan(60);
+    expect(match).toBeGreaterThan(.80);
+  }
+  if (pickerCard) {
+    // A flat privacy mask can match the text contrast. Compare the whole card as well.
+    const card = await imageComparison(page, result.png, reference, {box:pickerCard});
+    expect(card.different).toBeLessThan(.12);
+  }
+  await page.locator('#feedback-message').fill('Sample Original Site feedback');
+  await page.getByRole('button', {name:'Save feedback'}).click();
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('mktdemo.feedback'))?.[0]?.theme))
+    .toBe('original');
+});
 
 for (const [theme, name, artSelector] of [
   ['b', 'Mission Control', '.hero .terrain'],
