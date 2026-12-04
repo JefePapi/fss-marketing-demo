@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
-import { STORE_KEY } from '../js/config.js';
+import { readFile } from 'node:fs/promises';
+import { STORE_KEY, HEADERS, EXTRA_HEADERS } from '../js/config.js';
 
 const at = (page, id) => page.locator('#' + id);
 const card = (page, id) => page.locator(`[data-test="queue-card"][data-request="${id}"]`);
@@ -302,4 +303,32 @@ test('demo mail carries the receipt, question, answer and finished update to the
   await expect(at(page, 'app')).not.toContainText(/\bticket\b/i);
   await expect(at(page, 'demo-banner')).toBeVisible();
   await expect(at(page, 'site-footer')).toBeVisible();
+});
+
+test('your outside request exports the organization in Notes and retains a staff section edit', async ({page}) => {
+  const exportFile = async format => {
+    await at(page, 'download-toggle').click();
+    const download = page.waitForEvent('download');
+    await at(page, 'export-' + format).click();
+    const path = await (await download).path();
+    const output = await readFile(path, 'utf8');
+    if (await at(page, 'download-menu').evaluate(el => el.open)) await at(page, 'download-toggle').click();
+    return output;
+  };
+  await page.goto('./#/request');
+  const id = await sendEvent(page, {title:'Sample outside calendar event', org:'Sample Scouts'});
+  await page.goto('./#/calendar?view=list');
+  const original = await exportFile('csv');
+  expect(original.split('\r\n')[1]).toBe([...HEADERS,...EXTRA_HEADERS].map(header => '"' + header + '"').join(','));
+  expect(original.split('\r\n').find(row => row.endsWith('"' + id + '"'))).toContain('"Outside: Sample Scouts"');
+  await page.goto('./#/staff/' + id);
+  await at(page, 'cal-section').fill('TEST');
+  await at(page, 'cal-section').blur();
+  await expect.poll(async () => (await requestData(page, id)).event.section).toBe('TEST');
+  await page.goto('./#/calendar?view=list');
+  const edited = (await exportFile('csv')).split('\r\n').find(row => row.endsWith('"' + id + '"'));
+  expect(edited).toContain('"TEST"');
+  expect(edited).toContain('"Outside: Sample Scouts"');
+  expect(await exportFile('xls')).toContain('>Outside: Sample Scouts</td>');
+  expect(await exportFile('ics')).toContain('DESCRIPTION:Outside: Sample Scouts');
 });
