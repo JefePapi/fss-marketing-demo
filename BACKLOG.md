@@ -620,16 +620,22 @@ are also Phase 2 items.
 
 ## 23. MSB-13 PR D — trial guide, saved work and practice requests
 
-Opened 2026-12-04 under the MSB-13 PR D brief. Work proceeds in order 4, 5, 9.
-Premise: PR C tip 810bb52 and the public Pages app have no trial guide,
-test-work file flow or on-demand practice requests. PR C already provides the role
-strip, mailbox and shared printing. PR C's recorded baseline is 96 unit, 90 relay,
-628 Chromium parity plus 5 skipped, and 69 Firefox.
+Opened 2026-12-04 under the MSB-13 PR D brief for items 4, 5 and 9.
+PR C at `0d4c6a8` provides the role strip, mailbox and shared printing.
+Its recorded baseline is 97 unit, 90 relay, 646 Playwright including 69
+Firefox, and 5 skips. The PR #9 squash on main has the same tree as C.
 
-**Close-out (2026-12-04):** Items 4, 5 and 9 are complete for builder handoff.
-PR C's queue now loads on demand at d137bf3. C+D peaks at 199,148 bytes in
-Night Wall Light, 5,852 below the 205,000-byte handoff cap. Final checks:
-99 unit, 90 relay, 642 parity with the same five skips, and 69 Firefox.
+**PR #10 fix round 1 opened (2026-12-04).** Tester failed and the refuter
+confirmed that the demo refuses its own copies after area edits. PR D starts
+at `689dfe7` on PR C `0d4c6a8`.
+
+**Round 1 close-out (2026-12-04).** Saved-work files now round-trip after area
+edits and with fractional quantities. Save validates its own output. Load
+keeps matching local files and reports missing ones. The validation guards,
+Reset warning, storage failure message, phone strip and Guide print view
+have regression coverage. Ready for independent re-review.
+
+The final run recorded 100 unit, 90 relay, 682 Playwright passes with 5 skips, and 69 Firefox passes. No failures or new skipped names.
+Peak initial size is 201,236 bytes in Night Wall Light, 3,764 below 205,000 and 18,764 below 220,000. The five design totals are Night Wall 199,448, Night Wall Light 201,236, Mission Control 199,613, Ribbon Glass 199,204, Current 199,519 bytes.
 Syntax and file-format checks pass. The README checklist records 13 PASS,
-0 FAIL and 2 N/A. Both widths covered the three-team walk-through, file
-round trip, practice merge and staff tools. The relay tree matches main.
+0 FAIL and 2 N/A. The relay tree matches the starting D head, PR C and main.

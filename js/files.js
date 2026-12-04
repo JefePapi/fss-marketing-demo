@@ -22,7 +22,8 @@ async function write(id, blob) {
     t.oncomplete = resolve; t.onerror = () => reject(t.error); t.onabort = () => reject(t.error);
   }); memory.delete(id); } catch { unavailable = true; }
 }
-async function read(id) {
+export async function readFileBytes(id) {
+  if (!id) return;
   try { const d = await db(); const result = await new Promise((resolve,reject) => {
     const r = d.transaction('files').objectStore('files').get(id); r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error);
   }); return result || memory.get(id); } catch { return memory.get(id); }
@@ -59,11 +60,17 @@ export function filePicker(id, files, changed = () => {}) {
   return h('div', { class:'field' }, h('label', { for:id }, 'Add pictures or files (optional)'),
     h('p', { class:'hint', id: id === 'f-files' || id === 'o-files' ? 'file-limits' : id+'-limits' },limits), control, err, note, list);
 }
+export const SAVED_FILE_NOTE = 'File not kept in saved copies';
+
 export function attachments(files = []) {
-  return h('div', { class:'stack' }, files.map(f => h('div', { 'data-test':'attachment', class:'row wrap' },f.name,
-    h('button', { type:'button', class:'btn', 'data-test':'attachment-download', onclick: async () => {
-      const blob = await read(f.id);
-      if (blob) download(f.name, f.type || 'application/octet-stream', blob);
-      else alert('These file bytes are no longer available in this browser.');
-    }},'Download'))));
+  return h('div', { class:'stack' }, files.map(file => {
+    const missing = () => h('span', {class:'sub'}, SAVED_FILE_NOTE);
+    return h('div', { 'data-test':'attachment', class:'row wrap' }, file.name,
+      file.id ? h('button', { type:'button', class:'btn', 'data-test':'attachment-download', onclick: async event => {
+        const button = event.currentTarget;
+        const blob = await readFileBytes(file.id);
+        if (blob) download(file.name, file.type || 'application/octet-stream', blob);
+        else button.replaceWith(missing());
+      }}, 'Download') : missing());
+  }));
 }

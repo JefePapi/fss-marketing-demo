@@ -137,7 +137,7 @@ with a ten-second timeout. [Worker setup and privacy](relay/README.md).
 - **Clearing browser data, or Reset demo data, returns to the 36 samples.**
 - **Mail (demo) shows simulated messages for the requester side or the selected Marketing person. Opening a message marks it read for that side or person in this browser. No email is sent. There are no logins.** Staff view is a switch in the header.
 - **Files never leave the browser.** Metadata lives with the request in localStorage; original bytes live in IndexedDB (`mktdemo-files`). Max 25 per picker, 15 MB each, approved extensions printed beside the picker. Reset clears the files database. If IndexedDB fails, bytes remain in memory for this page view and a note explains that limitation. A later visit may have metadata without downloadable bytes.
-- **Your test work.** Open Guide or About to download a JSON file of requests and activities. The file includes attachment names and metadata. Attachment bytes, feedback, preferences, guide ticks, and activity notifications stay out of the file. Load accepts a current-version copy of up to 2 MB and asks before replacing requests and activities in this browser. Reset clears browser work, attachments and local feedback and restores the 36 samples. An unreadable older snapshot is kept aside in browser storage when space permits. The file belongs to the tester and works in this demo.
+- **Your test work.** Open Guide or About to download a JSON file of requests and activities. The file includes attachment names and metadata. Attachment bytes, feedback, preferences, guide ticks, and activity notifications stay out of the file. The demo checks its own file before downloading. Load accepts a current-version copy of up to 2 MB. Before replacing requests and activities, the demo warns if attachment files are missing. It keeps matching attachments whose bytes are still available in this browser. Reset restores the 36 samples and clears browser work, attachments and local feedback. If the demo kept an unreadable older snapshot aside, the Reset confirmation warns that it will clear that copy too. The file belongs to the tester and works in this demo.
 - **Status lookup asks for number and requester/Cc email. Direct `#/status/<number>` links are a demo shortcut**, including confirmation and copied staff links; they open without an email check. This is a local demo convenience, not access control.
 - **Remember my details** stores name, email, optional phone and Cc on this device only. Untick it and send to forget them. Use sample details.
 - **The 60-day lead-time note is a sample rule.** Section codes are illustrative.
@@ -1067,17 +1067,17 @@ Totals **13 PASS, 0 FAIL, 2 N/A**.
 |---|---|---|
 | Login and permission guards | PASS | The guide selects existing demo roles. Staff, manager, read-only calendar and feedback guards still apply. |
 | Packages | PASS | The manifest and lockfile match PR C. Tests use the preinstalled, lockfile-pinned Playwright. |
-| Dependency audit | PASS | Full and production-only registry audits reported zero vulnerabilities. |
+| Dependency audit | PASS | Round 1 full and production-only registry audits reported zero vulnerabilities. |
 | Secrets and sample data | PASS | New fixtures use made-up requests and example.com addresses. No credentials were added. |
 | Outbound data | PASS | The trial file is downloaded and read locally. The guide and practice requests use local modules and browser state. Feedback retains the approved network path. |
 | Typed text | PASS | Imported titles, replies and other fields render with the existing text-node builders. The round-trip browser test checks literal markup. |
 | Spreadsheet formula neutralization | PASS | CSV and XLS tests cover formula-like organizations. The export source and calendar headers match PR C. |
-| File formats | PASS | The trial reader checks extension, size, format, version, nested shapes, identifiers, counter and merge references before confirmation. File metadata carries no attachment bytes or local file IDs. Syntax, UTF-8, PNG and PDF checks pass. |
+| File formats | PASS | Save uses the same validation as Load. The reader checks extension, size, format, version, nested shapes (including activity history), identifiers, counter and merge references. Browser tests reject prototype keys and pin the 2 MB boundary. Exported metadata carries no attachment bytes or local file IDs. Syntax, UTF-8 and PNG checks pass. |
 | CSP, CORS and Turnstile | PASS | Both HTML entry points and the relay tree match PR C and merged main. |
 | Artwork and official marks | PASS | The five designs retain their local artwork. Screenshot references use sample screens. |
 | Search indexing | PASS | HTML noindex directives and robots.txt match the base. |
-| Demo labels and hooks | PASS | Browser checks cover the guide, banner, footer, 44 px controls, role selection and the staff tools on normal and outside requests. Print keeps the banner and footer. |
-| Browser data and Reset | PASS | Invalid imports and failed storage writes retain the prior data. A confirmed load preserves IDs and the counter. Reset restores 36 samples and clears local files and feedback. |
+| Demo labels and hooks | PASS | Browser checks cover the guide, banner, footer, 44 px controls, 14 px phone strip text, role selection and staff tools on normal and outside requests. Print keeps the banner and footer. |
+| Browser data and Reset | PASS | Invalid imports and failed load writes retain prior data. Load preserves request IDs, the counter and matching local attachments. If attachment bytes are unavailable, the load confirmation warns and the request labels them. Reset warns before clearing a kept-aside copy. |
 | Production data | N/A | Production inspection read public static files and GitHub refs. |
 | Real email delivery | N/A | The guide uses the simulated mailbox. |
 

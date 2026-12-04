@@ -52,7 +52,7 @@ function paths(staff, status, sample) {
     ]],
     ['Working together', [
       ['Take a flyers part, add a helper under Collaborators, and change Priority.', 'Open the request', staff, 'design'],
-      ['Open one of the duplicate practice requests and merge it into the other in the Tools section.', 'All requests', all, 'lead'],
+      ['Choose Add practice requests, then open a duplicate. Under Merge a duplicate, enter the other request’s number.', 'All requests', all, 'lead'],
       ['Open the merged request and try moving a part to a different service.', 'All requests', all, 'lead'],
     ]],
     ['Finding finished work and exporting', [
@@ -112,7 +112,7 @@ export function tryView(ctx) {
     h('h1', {tabindex:-1}, 'Try the whole process'),
     h('p', {class:'note'}, 'On a computer, open two windows of this browser side by side, one for each side. On a phone, use one tab and the Switch button.'),
     h('button', {class:'btn', type:'button', onclick:() => window.print()}, 'Print this guide'),
-    h('section', {class:'surface stack'}, h('h2', null, 'Pick a side'),
+    h('section', {class:'surface stack try-roles'}, h('h2', null, 'Pick a side'),
       h('div', {class:'row wrap'},
         role('Requester (activity manager)', '#/request', 'requester'),
         role('Requester (outside customer)', '#/request', 'requester'),

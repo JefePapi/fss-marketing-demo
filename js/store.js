@@ -219,21 +219,22 @@ export function save({quiet = false} = {}) {
 }
 export const nextCounter = () => state.counter;
 
-export function replaceTrial(data) {
+export function replaceTrial(data, localRequests = state.requests) {
   return withDataLock(() => {
-    if (syncLatest()) return false;
+    if (syncLatest() || state.requests !== localRequests) return 'changed';
     const saved = upgrade({...data, notices:[], mail:[], seq:2, revision:persistedRevision + 1});
     const raw = JSON.stringify(saved);
     const storage = box('localStorage');
     try {
-      if (!storage || storage.getItem(STORE_KEY) !== persisted) return false;
+      if (!storage) return 'blocked';
+      if (storage.getItem(STORE_KEY) !== persisted) return 'changed';
       storage.setItem(STORE_KEY, raw);
-    } catch { return false; }
+    } catch (error) { return error?.name === 'QuotaExceededError' ? 'full' : 'blocked'; }
     state = saved;
     persisted = raw;
     persistedRevision = saved.revision;
     setActivities(saved.activities);
-    return true;
+    return null;
   });
 }
 

@@ -10,7 +10,7 @@ const requestData = (page, id) => page.evaluate(({key,id}) =>
   JSON.parse(localStorage.getItem(key)).requests.find(r => r.id === id), {key:STORE_KEY,id});
 const preview = page => at(page, 'sheet');
 
-async function sendEvent(page, {title, org, services = ['print']} = {}) {
+async function sendEvent(page, {title, org, services = ['print'], quantity, attachment} = {}) {
   await at(page, 'fill-sample').click();
   await at(page, 'btn-next').click();
   if (title) await at(page, 'f-title').fill(title);
@@ -20,6 +20,14 @@ async function sendEvent(page, {title, org, services = ['print']} = {}) {
   }
   await at(page, 'btn-next').click();
   for (const service of services) await at(page, 'svc-' + service).check();
+  if (quantity) {
+    await at(page, 'f-sizes-A4').check();
+    await at(page, 'f-qty-a4').fill(quantity);
+  }
+  if (attachment) {
+    await at(page, 'f-files').setInputFiles(attachment);
+    await expect(page.locator('[data-test=file-item]')).toContainText(attachment.name);
+  }
   await at(page, 'btn-next').click();
   await at(page, 'btn-send').click();
   return at(page, 'confirmation-number').innerText();
@@ -250,6 +258,13 @@ test('the trial strip fits under the header in all five designs', async ({page})
     expect(boxes.role, design).toBeLessThan(30);
     expect(boxes.height, design).toBeLessThanOrEqual(boxes.button + boxes.role + 2);
     expect(boxes.width, design).toBeLessThanOrEqual(page.viewportSize().width);
+    if (page.viewportSize().width === 390) {
+      for (const id of ['role-now','role-switch','nav-mail','mail-count','try-link']) {
+        const fontSize = await at(page, id).evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+        expect(fontSize, design + ' ' + id).toBeGreaterThanOrEqual(14);
+        if (['role-switch','nav-mail','try-link'].includes(id)) expect((await at(page, id).boundingBox()).height).toBeGreaterThanOrEqual(44);
+      }
+    }
   }
 });
 
@@ -658,6 +673,7 @@ test('trial guide opens from Home and About, keeps ticks and starts the chosen r
     await expect(at(page, 'site-footer')).toBeVisible();
     await expect(guide(page).locator('li').last()).toContainText('Print the request');
     await expect(page.getByRole('button', {name:'Print this guide'})).toBeHidden();
+    await expect(page.getByRole('heading', {name:'Pick a side'})).toBeHidden();
     await page.emulateMedia({media:'screen'});
     const tick = guide(page).getByRole('checkbox').first();
     await tick.check();
@@ -811,8 +827,7 @@ test('trial files round-trip two requests and reject malformed input without a w
   const old = await page.evaluate(key => localStorage.getItem(key), STORE_KEY);
   const broken = structuredClone(data);
   broken.requests[0].jobs[0].details = [];
-  for (const invalid of [trialFile('x.csv', bytes), trialFile('x.json', Buffer.from(JSON.stringify(broken))),
-    trialFile('large.json', Buffer.alloc(2 * 1024 * 1024 + 1))]) {
+  for (const invalid of [trialFile('x.csv', bytes), trialFile('x.json', Buffer.from(JSON.stringify(broken)))]) {
     await picker.setInputFiles(invalid);
     await expect(at(page, 'app')).toContainText('That file is not a saved copy from this demo. Nothing was changed.');
     expect(await page.evaluate(key => localStorage.getItem(key), STORE_KEY)).toBe(old);
@@ -842,6 +857,188 @@ test('trial files round-trip two requests and reject malformed input without a w
   await page.goto('./#/request');
   const third = await sendEvent(page);
   expect(data.requests.map(r => r.id)).not.toContain(third);
+});
+
+const trialPicker = page => page.locator('input[accept=".json,application/json"]');
+const trialStatus = page => at(page, 'app').getByRole('status', {includeHidden:false});
+const badCopyMessage = 'That file is not a saved copy from this demo. Nothing was changed.';
+
+async function downloadTrial(page) {
+  const started = page.waitForEvent('download', {timeout:5000});
+  await at(page, 'trial-save').click();
+  return readFile(await (await started).path());
+}
+
+async function resetTrial(page) {
+  await at(page, 'reset-demo').click();
+  await at(page, 'confirm-yes').click();
+  await expect(at(page, 'toast')).toHaveText('Demo data is back to the samples.');
+}
+
+async function loadTrial(page, bytes) {
+  await trialPicker(page).setInputFiles(trialFile('saved.json', bytes));
+  await expect(preview(page)).toContainText('Load the copy saved');
+  await at(page, 'confirm-yes').click();
+  await expect(at(page, 'toast')).toHaveText('Saved test work loaded.');
+}
+
+test('area edits survive save, reset and load', async ({page}) => {
+  const area = 'Sample training room';
+  await page.goto('./#/try');
+  await page.getByRole('link', {name:'Activity manager (hours)'}).click();
+  await page.goto('./#/activities/fitness');
+  await at(page, 'area-add').click();
+  await at(page, 'area-name').fill(area);
+  await at(page, 'area-save').click();
+  await expect(page.getByRole('heading', {name:area})).toBeVisible();
+
+  await page.goto('./#/try');
+  const bytes = await downloadTrial(page);
+  const fitness = JSON.parse(bytes).activities.find(activity => activity.id === 'fitness');
+  expect(fitness.history.at(-1)).toMatchObject({areaId:'sample-training-room', changes:['Area added: ' + area]});
+  await resetTrial(page);
+  await page.goto('./#/activities/fitness');
+  await expect(page.getByRole('heading', {name:area})).toHaveCount(0);
+  await page.goto('./#/try');
+  await loadTrial(page, bytes);
+  await page.goto('./#/activities/fitness');
+  await expect(page.getByRole('heading', {name:area})).toBeVisible();
+  await at(page, 'activity-history').locator('summary').click();
+  await expect(at(page, 'activity-history')).toContainText('Area added: ' + area);
+});
+
+test('a submitted quantity of 2.5 survives save, reset and load', async ({page}) => {
+  await page.goto('./#/request');
+  const id = await sendEvent(page, {quantity:'2.5'});
+  expect((await requestData(page, id)).jobs[0].details.qty.A4).toBe(2.5);
+  await page.goto('./#/try');
+  const bytes = await downloadTrial(page);
+  await resetTrial(page);
+  expect(await requestData(page, id)).toBeUndefined();
+  await loadTrial(page, bytes);
+  expect((await requestData(page, id)).jobs[0].details.qty.A4).toBe(2.5);
+});
+
+test('saving stops before downloading an unreadable copy', async ({page}) => {
+  await page.goto('./#/try');
+  await page.evaluate(key => {
+    const data = JSON.parse(localStorage.getItem(key));
+    data.requests[0].obsoleteField = 'Older version field';
+    localStorage.setItem(key, JSON.stringify(data));
+  }, STORE_KEY);
+  await page.reload();
+  const downloads = [];
+  page.on('download', download => downloads.push(download));
+  await at(page, 'trial-save').click();
+  await expect(at(page, 'toast')).toHaveText('This test work could not be saved in a file the demo can load.');
+  expect(downloads).toEqual([]);
+});
+
+test('load keeps local request and reply files and labels missing files after Reset', async ({page}) => {
+  const attachment = (name, content) => ({name, mimeType:'text/plain', buffer:Buffer.from(content)});
+  await page.goto('./#/request');
+  const id = await sendEvent(page, {attachment:attachment('sample.txt', 'Sample attached file')});
+  await page.goto('./#/staff/' + id);
+  await at(page, 'thread-text').fill('Sample reply');
+  await at(page, 'thread-files').setInputFiles(attachment('proof.txt', 'Sample reply file'));
+  await expect(page.locator('[data-test=file-item]')).toContainText('proof.txt');
+  await at(page, 'btn-reply').click();
+  await expect(at(page, 'thread')).toContainText('proof.txt');
+  const confirmDownload = async (name, content) => {
+    const row = page.locator('[data-test=attachment]').filter({hasText:name});
+    const started = page.waitForEvent('download', {timeout:5000});
+    await row.getByRole('button', {name:'Download'}).click({timeout:5000});
+    expect(await readFile(await (await started).path(), 'utf8')).toBe(content);
+  };
+  await confirmDownload('sample.txt', 'Sample attached file');
+  await confirmDownload('proof.txt', 'Sample reply file');
+
+  await page.goto('./#/try');
+  await expect(at(page, 'app')).toContainText('Saved copies keep only the names of attached files.');
+  const bytes = await downloadTrial(page);
+  await trialPicker(page).setInputFiles(trialFile('saved.json', bytes));
+  await expect(preview(page)).toContainText('Load the copy saved');
+  await expect(preview(page)).not.toContainText('Some attached files are missing');
+  await at(page, 'confirm-yes').click();
+  await expect(at(page, 'toast')).toHaveText('Saved test work loaded.');
+  await page.goto('./#/staff/' + id);
+  await confirmDownload('sample.txt', 'Sample attached file');
+  await confirmDownload('proof.txt', 'Sample reply file');
+
+  await page.goto('./#/try');
+  await resetTrial(page);
+  await trialPicker(page).setInputFiles(trialFile('saved.json', bytes));
+  await expect(preview(page)).toContainText('Some attached files are missing. Saved copies keep only their names.');
+  await at(page, 'confirm-yes').click();
+  await expect(at(page, 'toast')).toHaveText('Saved test work loaded.');
+  for (const side of ['staff', 'status']) {
+    await page.goto('./#/' + side + '/' + id);
+    for (const name of ['sample.txt', 'proof.txt']) {
+      const row = page.locator('[data-test=attachment]').filter({hasText:name});
+      await expect(row).toContainText('File not kept in saved copies');
+      await expect(row.getByRole('button', {name:'Download'})).toHaveCount(0);
+    }
+  }
+});
+
+for (const [label, change] of [
+  ['nested activity history with string changes', data => { data.activities.find(row => row.history.length).history[0].changes = 'not-an-array'; }],
+  ['zero requests', data => { data.requests = []; }],
+  ['empty activities', data => { data.activities = []; }],
+  ['a __proto__ key', data => {
+    Object.defineProperty(data, '__proto__', {value:{polluted:true}, enumerable:true});
+  }],
+  ['a nested constructor key', data => {
+    Object.defineProperty(data.requests[0].event, 'constructor', {value:{prototype:{polluted:true}}, enumerable:true});
+  }],
+]) {
+  test('load refuses ' + label + ' before any write', async ({page}) => {
+    await page.goto('./#/try');
+    const data = JSON.parse(await downloadTrial(page));
+    const old = await page.evaluate(key => localStorage.getItem(key), STORE_KEY);
+    change(data);
+    await trialPicker(page).setInputFiles(trialFile('crafted.json', Buffer.from(JSON.stringify(data))));
+    await expect(trialStatus(page)).toHaveText(badCopyMessage, {timeout:4000});
+    await expect(preview(page)).toHaveCount(0);
+    expect(await page.evaluate(key => localStorage.getItem(key), STORE_KEY)).toBe(old);
+    expect(await page.evaluate(() => ({}).polluted)).toBeUndefined();
+  });
+}
+
+test('valid JSON at the 2 MB load boundary is accepted and one byte over is refused', async ({page}) => {
+  await page.goto('./#/try');
+  const bytes = await downloadTrial(page);
+  const limit = 2 * 1024 * 1024;
+  const padded = size => Buffer.concat([bytes, Buffer.alloc(size - bytes.length, ' ')]);
+  const old = await page.evaluate(key => localStorage.getItem(key), STORE_KEY);
+  await trialPicker(page).setInputFiles(trialFile('large.json', padded(limit + 1)));
+  await expect(trialStatus(page)).toHaveText('This file is bigger than 2 MB. Nothing was changed.', {timeout:4000});
+  await expect(preview(page)).toHaveCount(0);
+  expect(await page.evaluate(key => localStorage.getItem(key), STORE_KEY)).toBe(old);
+  for (const size of [limit - 1, limit]) {
+    await trialPicker(page).setInputFiles(trialFile('fits.json', padded(size)));
+    await expect(preview(page)).toContainText('Load the copy saved');
+    await page.keyboard.press('Escape');
+    await expect(preview(page)).toHaveCount(0);
+  }
+});
+
+test('a full browser explains the failed load and keeps the previous copy', async ({page}) => {
+  await page.goto('./#/try');
+  const bytes = await downloadTrial(page);
+  const old = await page.evaluate(key => localStorage.getItem(key), STORE_KEY);
+  await trialPicker(page).setInputFiles(trialFile('saved.json', bytes));
+  await expect(preview(page)).toContainText('Load the copy saved');
+  await page.evaluate(key => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (name, value) {
+      if (this === localStorage && name === key) throw new DOMException('Full', 'QuotaExceededError');
+      return write.call(this, name, value);
+    };
+  }, STORE_KEY);
+  await at(page, 'confirm-yes').click();
+  await expect(trialStatus(page)).toHaveText('This browser has run out of space to save the copy. Nothing was changed.');
+  expect(await page.evaluate(key => localStorage.getItem(key), STORE_KEY)).toBe(old);
 });
 
 test('practice requests add once, support staff tools and merge, and reset to 36', async ({page}) => {
@@ -906,6 +1103,11 @@ test('an unreadable prior trial snapshot is kept and identified on screen', asyn
   await page.goto('./#/try');
   await expect(at(page, 'trial-data-note')).toContainText('The old copy is kept in this browser.');
   expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key + '.unreadable')), STORE_KEY)).toBe(raw);
+  await at(page, 'reset-demo').click();
+  await expect(preview(page)).toContainText('This also deletes the old copy that was kept aside.');
+  await at(page, 'confirm-yes').click();
+  await expect(at(page, 'trial-data-note')).toBeHidden();
+  expect(await page.evaluate(key => localStorage.getItem(key + '.unreadable'), STORE_KEY)).toBeNull();
 });
 
 test('opening Staff before the design loads keeps the caller form in Marketing', async ({page}) => {

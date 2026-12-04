@@ -3,6 +3,7 @@ import { activities, VERSION, CAL_STATUS, JOB_STATUS, SIZES, TEAMS, svc } from '
 import { fmtStamp, isYmd, parseYmd, ymd } from '../model.js';
 import { buildSeeds, FIRST_SEED } from '../seed.js';
 import { download } from '../export.js';
+import { readFileBytes } from '../files.js';
 import * as store from '../store.js';
 
 export const MAX_TRIAL_BYTES = 2 * 1024 * 1024;
@@ -49,7 +50,7 @@ const calendarStatus = oneOf(...Object.keys(CAL_STATUS));
 const jobStatus = oneOf(...Object.keys(JOB_STATUS));
 const calendar = shape({status:calendarStatus}, {cancelReason:text, type:text, notes:text});
 const details = shape({}, {
-  sizes:list(oneOf(...SIZES)), qty:shape({}, Object.fromEntries(SIZES.map(size => [size, integer]))), inHand:day,
+  sizes:list(oneOf(...SIZES)), qty:shape({}, Object.fromEntries(SIZES.map(size => [size, Number.isFinite]))), inHand:day,
   kinds:texts, breakEven:value => text(value) || Number.isFinite(value), cash:text, items:text,
   page:text, url:text, old:text, new:text, flashSection:text,
 });
@@ -76,7 +77,7 @@ const closures = list(shape({id:text, date, label:text, closed:flag, ranges}, {t
 const info = shape({week, closures, phone:text, notes:text}, {
   location:text, description:text, email:text, specials:list(shape({id:text, title:text, from:date, to:day, text})),
 });
-const history = list(shape({at:stamp, by:text, role:oneOf('manager', 'marketing'), hours:flag, changes:texts}));
+const history = list(shape({at:stamp, by:text, role:oneOf('manager', 'marketing'), hours:flag, changes:texts}, {areaId:slug}));
 const activity = shape({id:slug, name:text, section:text, archived:flag, managers:texts, info,
   updated:shape({at:value => value === '' || stamp(value), by:text}), history,
   areas:list(shape({id:slug, name:text, info})),
@@ -91,7 +92,7 @@ export function readTrial(name, size, source) {
   let data;
   try { data = JSON.parse(source); } catch { return null; }
   if (!snapshot(data) || !uniqueBy(data.requests, 'id') || !uniqueBy(data.activities, 'id') ||
-      data.requests.length < firstAdded - FIRST_SEED || data.counter < firstAdded || data.counter >= 1e9 ||
+      data.activities.length === 0 || data.requests.length < firstAdded - FIRST_SEED || data.counter < firstAdded || data.counter >= 1e9 ||
       data.requests.some(row => serial(row.id) < FIRST_SEED || data.counter <= serial(row.id))) return null;
   const byId = new Map(data.requests.map(row => [row.id, row]));
   for (const row of data.requests) {
@@ -114,49 +115,120 @@ export function trialCopy(requests, activityRows, counter, now = new Date()) {
   };
 }
 
+// Saved copies carry metadata only. Match files within the same request or message
+// and leave ambiguous matches alone.
+async function restoreLocalFiles(requests, localRequests) {
+  const localById = new Map(localRequests.map(row => [row.id, row]));
+  let missing = false;
+  const fileKey = file => JSON.stringify([file.name, file.size, file.type]);
+  function uniqueFiles(files) {
+    const byKey = new Map();
+    for (const file of files) {
+      const key = fileKey(file);
+      byKey.set(key, byKey.has(key) ? null : file);
+    }
+    return byKey;
+  }
+  async function restore(files = [], local = []) {
+    if (!files.length) return;
+    if (!local.length) {
+      missing = true;
+      return;
+    }
+    const savedByKey = uniqueFiles(files);
+    const localByKey = uniqueFiles(local);
+    for (const file of files) {
+      const key = fileKey(file);
+      const match = localByKey.get(key);
+      if (savedByKey.get(key) && match?.id) {
+        const blob = await readFileBytes(match.id);
+        if (blob?.size === file.size && blob.type === file.type) {
+          file.id = match.id;
+          continue;
+        }
+      }
+      missing = true;
+    }
+  }
+  for (const row of requests) {
+    const local = localById.get(row.id);
+    const sameRequest = local?.submittedAt === row.submittedAt ? local : undefined;
+    await restore(row.files, sameRequest?.files);
+    for (const message of row.thread) {
+      if (!message.files?.length) continue;
+      const matches = sameRequest?.thread.filter(candidate =>
+        candidate.at === message.at && candidate.author === message.author && candidate.role === message.role &&
+        candidate.kind === message.kind && candidate.jobId === message.jobId && candidate.text === message.text);
+      await restore(message.files, matches?.length === 1 ? matches[0].files : undefined);
+    }
+  }
+  return missing;
+}
+
 function saveWork() {
   const now = new Date();
   const data = trialCopy(store.requests(), activities(), store.nextCounter(), now);
   const bytes = JSON.stringify(data);
-  if (new Blob([bytes]).size > MAX_TRIAL_BYTES) {
+  const name = 'marketing-demo-' + ymd(now) + '.json';
+  const size = new Blob([bytes]).size;
+  if (size > MAX_TRIAL_BYTES) {
     toast('This saved copy is too big to load back. The limit is 2 MB.');
     return;
   }
-  download('marketing-demo-' + ymd(now) + '.json', 'application/json', bytes);
+  if (!readTrial(name, size, bytes)) {
+    toast('This test work could not be saved in a file the demo can load.');
+    return;
+  }
+  download(name, 'application/json', bytes);
 }
 
 export function confirmReset(from, reset) {
   const count = addedRequests(store.requests()).length;
-  confirmSheet(`Reset the demo? This clears ${countLabel(count)} you added, edits to sample work and activities, attachments, and feedback saved in this browser.`,
+  const aside = store.hasUnreadableCopy() ? ' This also deletes the old copy that was kept aside.' : '';
+  confirmSheet(`Reset the demo? This clears ${countLabel(count)} you added, edits to sample work and activities, attachments, and feedback saved in this browser. Download any attachments you need before resetting.` + aside,
     'Yes, reset the demo', reset, from,
     h('button', {class:'btn', type:'button', id:'reset-save-first', onclick:saveWork}, 'Save a copy first'));
 }
+
+const loadProblems = {
+  changed: 'The demo changed in another tab. Open the saved file again.',
+  full: 'This browser has run out of space to save the copy.',
+  blocked: 'This browser could not write to its storage. Check whether browser storage is blocked.',
+};
 
 export function trialDataCard(ctx) {
   const status = h('p', {class:'note', role:'status', hidden:true});
   const say = message => { status.textContent = message; status.hidden = false; };
   const button = h('button', {class:'btn', type:'button', id:'trial-load', onclick:() => picker.click()}, 'Load saved work');
+  let picked = 0;
   const picker = h('input', {type:'file', accept:'.json,application/json', hidden:true, onchange: async () => {
     const file = picker.files[0];
     picker.value = '';
     if (!file) return;
+    const selection = ++picked;
     let data;
-    if (/\.json$/i.test(file.name) && file.size <= MAX_TRIAL_BYTES) {
+    let problem = refused;
+    if (file.size > MAX_TRIAL_BYTES) {
+      problem = 'This file is bigger than 2 MB. Nothing was changed.';
+    } else if (/\.json$/i.test(file.name)) {
       try {
         const source = new TextDecoder('utf-8', {fatal:true}).decode(await file.arrayBuffer());
         data = readTrial(file.name, file.size, source);
       } catch { /* Unreadable file. */ }
     }
-    if (!button.isConnected) return;
-    if (!data) return say(refused);
-    status.hidden = true;
+    if (!button.isConnected || selection !== picked) return;
+    if (!data) return say(problem);
     const {requests, activities:rows, counter, version} = data;
     const count = addedRequests(requests).length;
-    confirmSheet(`Load the copy saved ${fmtStamp(data.savedAt)} with ${countLabel(count)} you added? This replaces the requests and activities in this browser.`,
+    const localRequests = store.requests();
+    const missing = await restoreLocalFiles(requests, localRequests);
+    if (!button.isConnected || selection !== picked) return;
+    status.hidden = true;
+    const note = missing ? ' Some attached files are missing. Saved copies keep only their names.' : '';
+    confirmSheet(`Load the copy saved ${fmtStamp(data.savedAt)} with ${countLabel(count)} you added? This replaces the requests and activities in this browser.` + note,
       'Yes, load saved work', async () => {
-        if (!await store.replaceTrial({requests, activities:rows, counter, version})) {
-          return say('This browser could not load the copy. Nothing was changed. Please try again.');
-        }
+        const problem = await store.replaceTrial({requests, activities:rows, counter, version}, localRequests);
+        if (problem) return say(loadProblems[problem] + ' Nothing was changed.');
         toast('Saved test work loaded.');
         ctx.refresh();
       }, button);
@@ -164,7 +236,7 @@ export function trialDataCard(ctx) {
   return h('section', {class:'surface stack'},
     h('h2', null, 'Your test work'),
     h('p', null, 'Requests you added in this browser: ', h('strong', {id:'trial-count'}, addedRequests(store.requests()).length)),
-    h('p', null, 'Keep a copy of your requests and activities as a file. It includes attachment names only. You can load it back into this demo.'),
+    h('p', null, 'Keep a copy of your requests and activities as a file. You can load it back into this demo. Saved copies keep only the names of attached files.'),
     h('div', {class:'row wrap'},
       h('button', {class:'btn', type:'button', id:'trial-save', onclick:saveWork}, 'Save my test work'),
       button, picker,

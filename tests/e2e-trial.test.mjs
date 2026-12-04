@@ -166,11 +166,11 @@ test('loading preserves the counter, refuses a failed write and keeps an unreada
   const data = {version:VERSION, requests, activities:buildActivities(now), counter:300};
   const before = storage.getItem(STORE_KEY);
   block = true;
-  assert.equal(await store.replaceTrial(data), false);
+  assert.equal(await store.replaceTrial(data), 'blocked');
   assert.equal(storage.getItem(STORE_KEY), before);
   assert.notEqual(store.requests()[0].event.title, 'Restored work');
   block = false;
-  assert.equal(await store.replaceTrial(data), true);
+  assert.equal(await store.replaceTrial(data), null);
   assert.equal(store.requests()[0].event.title, 'Restored work');
   assert.equal(store.peekId(now), makeId(300, now));
 });
