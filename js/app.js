@@ -59,7 +59,7 @@ const VIEWS = {
 };
 const $ = id => document.getElementById(id);
 const root = document.documentElement;
-let lastPath = null;
+let lastPath = null, lastHash;
 
 function parse() {
   const raw = location.hash.replace(/^#\/?/, ''), cut = raw.indexOf('?');
@@ -144,6 +144,7 @@ async function render(opts = {}) {
   const staffSide=!readonly && !!store.pref('staff'), role=store.pref('role') || 'marketing';
   const manager=staffSide ? MANAGERS.find(m=>m.demo && m.id===role) || null : null;
   const ctx = {
+    entering: lastHash !== location.hash,
     parts: name ? parts : [], params, now: new Date(), readonly, external: !!opts.external,
     staffSide, role, manager, staff:staffSide && !manager,
     actingAs: STAFF.some(s => s.id === store.pref('actingAs')) ? store.pref('actingAs') : STAFF[0].id,
@@ -157,6 +158,7 @@ async function render(opts = {}) {
   const areaEditor = isAreaEditor(parts);
   if (!path.includes('/edit/') && path !== 'activities/new' && !areaEditor) dropActivityDraft();
   lastPath = path;
+  lastHash = location.hash;
 
   root.classList.toggle('readonly', readonly);
   $('about-link').hidden = readonly;

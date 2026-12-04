@@ -215,6 +215,7 @@ team has finished every part. Choose a facility to narrow the list and the CSV.
 | Trial role / switch / stale save | `#trial-bar`, `#role-now`, `#role-switch`, `#stale-note` |
 | Demo mailbox | `#nav-mail`, `#mail-count`, `[data-test="mail-item"]` |
 | Staff toggle / acting as | `#staff-toggle`, `#acting-as` |
+| Staff request for a caller | `#new-for-caller` opens `#/request?caller=1` |
 | Queue | `#team-all|design|flash|sponsorship|web`, `#show-open|mine|unassigned|done|all`, `#queue-facility`, `#queue-search`, `#queue-more`, `[data-test="queue-card"][data-request="MKT-…"]` |
 | Staff request | `#overall-status`, `#old-way`, `#old-way-detail`, `#facts-edit`, `#facts-save` |
 | Staff tools and lead time | `#request-jump`, `#request-files`, `#lead-fact` |

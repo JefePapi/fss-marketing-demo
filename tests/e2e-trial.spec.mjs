@@ -332,3 +332,25 @@ test('your outside request exports the organization in Notes and retains a staff
   expect(await exportFile('xls')).toContain('>Outside: Sample Scouts</td>');
   expect(await exportFile('ics')).toContain('DESCRIPTION:Outside: Sample Scouts');
 });
+
+test('Marketing can start your caller request with the existing staff box ticked', async ({page}) => {
+  await page.goto('./#/staff');
+  await at(page, 'acting-as').selectOption('taylor');
+  await expect(at(page, 'new-for-caller')).toBeVisible();
+  expect(await at(page, 'new-for-caller').evaluate(el =>
+    el.getBoundingClientRect().bottom < document.querySelector('[data-test=queue-card]').getBoundingClientRect().top)).toBe(true);
+  await at(page, 'new-for-caller').click();
+  await expect(at(page, 'step-1')).toBeVisible();
+  await expect(at(page, 'f-bystaff')).toBeChecked();
+  const id = await sendEvent(page, {title:'Sample caller event'});
+  await page.goto('./#/staff/' + id);
+  await at(page, 'history').locator('summary').click();
+  await expect(at(page, 'history')).toContainText('Sent in by staff (Taylor Reed)');
+  await at(page, 'role-switch').click();
+  await at(page, 'nav-mail').click();
+  await page.locator('[data-test=mail-item][data-trigger=opened-for-you]').click();
+  await expect(preview(page)).toContainText('Staff opened this request for you');
+  await at(page, 'sheet-close').click();
+  await page.goto('./#/request?caller=1');
+  await expect(at(page, 'f-bystaff')).toHaveCount(0);
+});
