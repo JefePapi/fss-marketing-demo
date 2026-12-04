@@ -126,3 +126,22 @@ for (const theme of ['current', 'a', 'a-light', 'b', 'c']) {
     }
   });
 }
+
+test('Firefox renders the Original Site look through a sample request', async ({page}) => {
+  await page.goto('./?theme=original#/');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'original');
+  await expect(page.locator('.site-head')).toHaveCSS('background-color', 'rgb(19, 62, 94)');
+  await expect(page.locator('#demo-banner')).toHaveCSS('position', 'sticky');
+  await page.locator('#start-request').click();
+  await expect(page.locator('#app .surface').first()).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await page.locator('#fill-sample').click();
+  await page.locator('#btn-next').click();
+  await page.locator('#btn-next').click();
+  await page.locator('#svc-print').check();
+  await page.locator('#btn-next').click();
+  await page.locator('#btn-send').click();
+  await expect(page.locator('#confirmation-number')).toBeVisible();
+  await page.locator('#sent-status').click();
+  await expect(page.locator('#status-id')).toBeVisible();
+  await expect(page.locator('#theme-select')).toHaveValue('original');
+});

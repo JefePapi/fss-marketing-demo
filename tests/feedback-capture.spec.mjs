@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
-const themes = ['a', 'a-light', 'b', 'c', 'current'];
+const themes = ['a', 'a-light', 'b', 'c', 'current', 'original'];
 const maskColor = '#68788a';
 const banner = '[data-test=feedback-banner]';
 const privateContent = '#theme-select, #app input:not(#f-website), #app select, #app textarea, [data-test=file-item], #capture-fixture-unknown';
@@ -192,7 +192,7 @@ for (const theme of themes) {
 }
 
 test('The public request wizard can capture all six designs', async ({page}) => {
-  for (const theme of [...themes, 'original']) {
+  for (const theme of themes) {
     await page.goto('./?theme=' + theme + '#/request');
     await expect(page.locator('#step-1')).toBeVisible();
     await page.evaluate(() => scrollTo(0, 100));
@@ -483,42 +483,70 @@ test('A translucent overlay does not conceal a mostly masked preview', async ({p
   expect(png).toBeUndefined();
 });
 
-test('The public month keeps its heading, weekdays and day numbers', async ({page}) => {
-  await page.goto('./?theme=a#/calendar?view=month');
-  const title = page.locator('#month-title');
-  await expect(title).toBeVisible();
-  const month = await title.textContent();
-  await title.evaluate(el => scrollTo(0, scrollY + el.getBoundingClientRect().top - 75));
-  await page.locator('#month-grid > .cell').first().evaluate(cell => {
-    const event = document.createElement('button');
-    event.className = 'evchip';
-    event.dataset.test = 'cal-event';
-    event.textContent = 'private-example@example.com';
-    cell.append(event);
+for (const theme of ['a','original']) {
+  const suffix = theme === 'original' ? ' in Original Site' : '';
+  test('The public month keeps its heading, weekdays and day numbers' + suffix, async ({page}) => {
+    await page.goto('./?theme=' + theme + '#/calendar?view=month');
+    const title = page.locator('#month-title');
+    await expect(title).toBeVisible();
+    const month = await title.textContent();
+    await title.evaluate(el => scrollTo(0, scrollY + el.getBoundingClientRect().top - 75));
+    await page.locator('#month-grid > .cell').first().evaluate(cell => {
+      const event = document.createElement('button');
+      event.className = 'evchip';
+      event.style.display = 'block';
+      event.dataset.test = 'cal-event';
+      event.textContent = 'private-example@example.com';
+      cell.append(event);
+    });
+    const labels = await captureText(page);
+    expect(labels).toEqual(expect.arrayContaining([month,'Sun','Mon','Tue','Wed','Thu','Fri','Sat','1','2','3','4','5','6','7']));
+    expect(labels).not.toContain('private-example@example.com');
   });
-  const labels = await captureText(page);
-  expect(labels).toEqual(expect.arrayContaining([month,'Sun','Mon','Tue','Wed','Thu','Fri','Sat','1','2','3','4','5','6','7']));
-  expect(labels).not.toContain('private-example@example.com');
-});
 
-test('The public Activities list keeps sample titles and hours and masks unknown details', async ({page}) => {
-  await page.goto('./?theme=a#/activities');
-  const cards = page.locator('[data-test=activity-card]');
-  await expect(cards.first()).toBeVisible();
-  await cards.first().evaluate(el => {
-    const privateDetail = document.createElement('span');
-    privateDetail.textContent = 'private-example@example.com';
-    el.append(privateDetail);
+  test('The public Activities list keeps sample titles and hours and masks unknown details' + suffix, async ({page}) => {
+    await page.goto('./?theme=' + theme + '#/activities');
+    const cards = page.locator('[data-test=activity-card]');
+    await expect(cards.first()).toBeVisible();
+    await cards.first().evaluate(el => {
+      const privateDetail = document.createElement('span');
+      privateDetail.textContent = 'private-example@example.com';
+      el.append(privateDetail);
+    });
+    const labels = await captureText(page);
+    expect(labels).toEqual(expect.arrayContaining(['Activities','Fitness Center · 2 areas',expect.stringMatching(/^Today: /)]));
+    expect(labels).not.toContain('private-example@example.com');
   });
-  const labels = await captureText(page);
-  expect(labels).toEqual(expect.arrayContaining(['Activities','Fitness Center · 2 areas',expect.stringMatching(/^Today: /)]));
-  expect(labels).not.toContain('private-example@example.com');
+}
+
+test('Original Site masks private text in Status and About captures', async ({page}) => {
+  const privateText = 'private-example@example.com';
+  await page.goto('./?theme=original#/status');
+  await page.locator('#status-email').fill(privateText);
+  await page.locator('#status-number').fill('PRIVATE-REQUEST-NUMBER');
+  let labels = await captureText(page);
+  expect(labels).toEqual(expect.arrayContaining(['Check on a request', 'Your request number']));
+  expect(labels).not.toContain(privateText);
+  expect(labels).not.toContain('PRIVATE-REQUEST-NUMBER');
+
+  await page.goto('./?theme=original#/about');
+  const heading = page.getByRole('heading', {name:'About this demo'});
+  await heading.evaluate((el, text) => {
+    const detail = document.createElement('p');
+    detail.textContent = text;
+    el.after(detail);
+  }, privateText);
+  labels = await captureText(page);
+  expect(labels).toContain('About this demo');
+  expect(labels).not.toContain(privateText);
 });
 
 async function captureText(page) {
   await page.evaluate(() => {
-    const fill = CanvasRenderingContext2D.prototype.fillText;
+    const installed = Array.isArray(window.captureLabels);
     window.captureLabels = [];
+    if (installed) return;
+    const fill = CanvasRenderingContext2D.prototype.fillText;
     CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
       window.captureLabels.push(text);
       return fill.call(this, text, ...args);

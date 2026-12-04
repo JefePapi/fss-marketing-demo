@@ -31,6 +31,7 @@ a { color:var(--blue); text-underline-offset:3px }
 fieldset { border:0; min-width:0 }
 .atmo { display:none }
 
+.demo-banner { position:sticky; top:0; z-index:30 }
 #demo-banner { background:#ffeeb8; color:#4a3200; border-bottom:1px solid #9a7415 }
 #theme-select { min-height:44px }
 .site-head {
@@ -233,12 +234,18 @@ summary { display:list-item; padding-block:10px; min-height:44px; font-weight:60
   }
   .evrow { grid-template-columns:150px minmax(0,1fr) max-content; align-items:center }
 }
+@media (max-width:600px) {
+  :where(a,button,summary) { min-width:44px; min-height:44px }
+  :where(a) { display:inline-flex; align-items:center }
+  #calendar-body { padding-inline:3px }
+  .grid7 { gap:1px }
+}
 @media (max-width:460px) {
   #trial-bar { padding-inline:8px }
   .trial-actions { column-gap:6px }
+  #nav-mail { flex-shrink:0 }
   #trial-bar #role-switch { padding-inline:5px }
   #mail-count { padding-inline:4px; font-size:.75rem }
-  #trial-bar #try-link { font-size:11px }
 }
 
 @media print {

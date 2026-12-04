@@ -708,4 +708,17 @@ The README checklist records 13 PASS, 0 FAIL and 2 N/A.
 
 Add Original Site as the sixth design over PR D, with the existing request and trial flows. Keep Night Wall as the default. Verify both pickers, the two share aliases, masked captures, and the 205,000-byte limit. Stack the review on PR #10.
 
-Builder close-out, 4 Dec 2026. Ready for stacked review. Original Site is available in both pickers, takes both share aliases, and keeps Night Wall as the default. It counts 179,992 initial bytes. The earlier looks each gained 150 registration bytes. Unit checks passed 100, relay 90, parity 652 with the same five skips as PR D, and Firefox 69. The security checklist in README records 13 PASS, 0 FAIL and 2 N/A. The relay tree matches PR D and merged main. No merge or deploy.
+**PR #11 fix round 1 opened (2026-12-04).** Original Site starts at `10aeb74` after rebasing onto PR D's decimal-quantity follow-up. Address the Tester and refuter findings and refresh the evidence at the final tip.
+
+**Round 1 close-out (2026-12-04).** Original Site pins the demo banner, keeps
+the desktop Feedback dock over the banner and fits 44 px phone targets.
+Browser tests cover print labels, requester wording, keyboard focus, private
+capture, design switching, mid-width picker layout and an Original Site
+Firefox request. Ready for independent re-review.
+
+101 unit tests, 90 relay tests and 719 Playwright tests passed, including
+70 Firefox passes. No failures. The same five phone tests are skipped.
+Initial bytes are Night Wall 200,595, Night Wall Light 202,383, Mission Control
+200,760, Ribbon Glass 200,351, Current 200,666 and Original Site 183,326.
+All six fit the 205,000 cap. README records 13 PASS, 0 FAIL and 2 N/A.
+The relay matches PR D and main.

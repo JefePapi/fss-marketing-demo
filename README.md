@@ -53,21 +53,24 @@ in `./?theme=c#/request` or `./?theme=b#/calendar?readonly=1`. Short names
 Night Wall. The preference uses `mktdemo.theme`. Original Site uses the demo
 compass and wordmark over a navy header and white panels.
 
-Run `npm run size` to check the 220,000-byte unminified initial JS + CSS
-budget. It includes all initial shared and view JS, base CSS, and the selected
-design’s module and stylesheets. The light variant shares Night Wall’s art
-and adds one CSS layer. Original Site shares Current's Home module, uses its
-own stylesheet, and has a 205,000-byte cap. The six local WebP previews are
-outside the code budget. See [the #10 verification record](SWITCHER-NOTES.md).
+Run `npm run size` to check PR E's 205,000-byte cap per design. The
+original #10 budget was 220,000 bytes. Counts include all initial shared and
+view JS, base CSS, and the selected design's module and stylesheets. Night
+Wall Light shares Night Wall's art and adds one CSS layer. Original Site
+shares Current's Home module and uses its own stylesheet. The six local WebP
+previews are outside the code budget. See [the #10 verification record](SWITCHER-NOTES.md).
 
 | Design | Initial bytes | Change from PR D |
 |---|---:|---:|
-| Night Wall | 197,510 | +150 |
-| Night Wall Light | 199,298 | +150 |
-| Mission Control | 197,675 | +150 |
-| Ribbon Glass | 197,266 | +150 |
-| Current (liquid glass) | 197,581 | +150 |
-| Original Site | 179,992 | New |
+| Night Wall | 200,595 | +150 |
+| Night Wall Light | 202,383 | +150 |
+| Mission Control | 200,760 | +150 |
+| Ribbon Glass | 200,351 | +150 |
+| Current (liquid glass) | 200,666 | +150 |
+| Original Site | 183,326 | New |
+
+PR #11 round 1 passed 101 unit tests, 90 relay tests and 719 Playwright tests,
+including 70 Firefox passes. The five existing phone skips remain.
 
 ## Feedback
 
@@ -1098,24 +1101,24 @@ Totals **13 PASS, 0 FAIL, 2 N/A**.
 
 Totals **13 PASS, 0 FAIL, 2 N/A**.
 
-### Security checklist for MSB-13 PR E (backlog #24)
+### Security checklist for MSB-13 PR E round 1 (backlog #24)
 
 | Check | Result | Evidence |
 |---|---|---|
 | Login and permission guards | PASS | Existing staff, manager, read-only calendar and feedback guards remain in the same code. Browser checks cover those routes. |
-| Packages | PASS | The manifest and lockfile match PR D. Browser tests use the preinstalled Playwright copy and pinned browsers. |
+| Packages | PASS | The manifest and lockfile match PR D and main. Browser tests use the preinstalled Playwright copy and pinned browsers. |
 | Dependency audit | PASS | Full and production-only npm audits report zero vulnerabilities. |
 | Secrets and sample data | PASS | Browser checks use demo records and sample feedback. The preview comes from the local demo. |
-| Outbound data | PASS | Original Site loads a local stylesheet, the existing local Home module and a local WebP. The feedback test blocks live submission. |
+| Outbound data | PASS | Original Site loads its local stylesheet, Home module and WebP. The browser scan saw only localhost requests. |
 | Typed text | PASS | The existing DOM builders render content. The Original Site save and load test checks literal markup. |
 | Spreadsheet formula neutralization | PASS | Existing CSV and XLS tests exercise escaping. Export code and sheet headers match PR D. |
-| File formats | PASS | Changed text passes UTF-8 checks. JS and MJS syntax checks pass. The WebP decodes, four PNGs pass CRC checks, and eight PDFs contain the demo labels. |
+| File formats | PASS | Changed text passes UTF-8 checks. JS and MJS syntax checks pass. The existing WebP and three changed PNGs decode. The export and saved-work checks pass. |
 | CSP, CORS and Turnstile | PASS | Both HTML entry points match PR D. The relay tree matches both PR D and merged main. |
 | Artwork and official marks | PASS | The theme uses the existing compass and Marketing Department wordmark. The new image depicts the styled demo Home. |
 | Search indexing | PASS | HTML noindex directives and robots.txt match PR D. |
-| Demo labels and hooks | PASS | Both pickers and trial flows use existing hooks. Browser and print checks confirm the banner and footer, and confirm the strip is hidden in print and on the read-only calendar. |
-| Browser data and capture | PASS | The draft, route and role survive theme changes. The capture policy still masks private content and refuses restricted views. Local feedback retains the canonical design ID. |
-| Production data | N/A | Production inspection read a public static module and GitHub refs. |
+| Demo labels and hooks | PASS | Browser checks cover the sticky banner, dock placement, print labels in all six designs, the 44 px phone targets and the Original Site keyboard ring. Stable hooks are intact. |
+| Browser data and capture | PASS | The draft, route and role survive theme changes. Original Site capture checks cover Home, Other, Status, Calendar, Activities and About. |
+| Production data | N/A | Production inspection used the public page and read-only GitHub refs. |
 | Real email delivery | N/A | The trial uses the simulated mailbox. |
 
 Totals **13 PASS, 0 FAIL, 2 N/A**.

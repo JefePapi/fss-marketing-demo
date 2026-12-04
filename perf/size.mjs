@@ -12,7 +12,7 @@ async function scripts(dir) {
   return Promise.all(names.filter(name => name.endsWith('.js')).map(name => bytes(dir + name)));
 }
 const shared = sum([...await scripts('js/'), ...await scripts('js/views/'), await bytes('css/base.css')]);
-const budget = 220_000;
+const budget = 205_000;
 console.log('Shared scripts and base CSS:', shared, 'bytes. Limit:', budget);
 for (const {id} of THEMES) {
   const names = sheets(id);
@@ -20,7 +20,7 @@ for (const {id} of THEMES) {
   const css = sum(await Promise.all(names.map(name => bytes('css/theme-' + name + '.css'))));
   const total = shared + art + css;
   console.log(id.padEnd(8), total, 'bytes (theme CSS', css, '+ theme JS', art + ')');
-  if (total > (id === 'original' ? 205_000 : budget)) process.exitCode = 1;
+  if (total > budget) process.exitCode = 1;
 }
 
 const lazy = await readdir(new URL('js/lazy/', root));
