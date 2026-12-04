@@ -617,3 +617,11 @@ are also Phase 2 items.
   accounts, requester status-page hours, prefilled activity-request link remain out
   of scope. Owner may revise S56 to reflect partial activity administration; parity
   inventory rows were deliberately unchanged.
+
+## 23. MSB-13 PR D — trial guide, saved work and practice requests
+
+Opened 2026-12-04 under the MSB-13 PR D brief. Work proceeds in order 4, 5, 9.
+Premise: PR C tip 810bb52 and the public Pages app have no trial guide,
+test-work file flow or on-demand practice requests. PR C already provides the role
+strip, mailbox and shared printing. PR C's recorded baseline is 96 unit, 90 relay,
+628 Chromium parity plus 5 skipped, and 69 Firefox.
