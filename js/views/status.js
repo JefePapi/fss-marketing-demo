@@ -1,12 +1,12 @@
 // Requester's view: look up a number, see each team's status, send a message.
 import { h, page, field, input, textarea, pill, facts, toast } from '../ui.js';
-import { TEAMS, svc, JOB_STATUS_REQ, OVERALL_REQ, eventFacilityName, CAL_STATUS } from '../config.js';
+import { TEAMS, svc, staffName, JOB_STATUS_REQ, OVERALL_REQ, eventFacilityName, CAL_STATUS } from '../config.js';
 import { overallStatus, teamsOf, dateText, timeText, fmtStamp } from '../model.js';
 import * as store from '../store.js';
 import { notFound } from './home.js';
 
 import { attachments, filePicker, filesPending } from '../files.js';
-import { matchesEmail, resolve, history, email, requesterEmail, openLane } from '../actions.js';
+import { matchesEmail, resolve, history, requesterReplyEmail, requesterEmail, openLane } from '../actions.js';
 import { detailLines } from '../model.js';
 let msg = '', files = [], withdrawing = false, activeId = '';
 
@@ -48,7 +48,7 @@ export function statusView(ctx) {
           req.thread.push({ at: new Date().toISOString(), author: req.requester.name, role: 'requester', kind: 'reply', text: msg.trim(), files:[...files] });
           for(const j of req.jobs) if(j.status === 'waiting') j.status='inprogress';
           history(req,'Requester replied'); req.newReply=true;
-          email(req,'requester-replied',[...new Set(req.jobs.filter(j=>j.owner).map(j=>j.owner+'@example.com'))]); files=[];
+          requesterReplyEmail(req); files=[];
           msg = ''; store.save(); ctx.refresh();
           if (waiting.length) toast('Sent. Marketing has your answer.');
         },
@@ -82,6 +82,7 @@ export function statusView(ctx) {
           const r = lastStaff(j.id);
           return h('div', { class: 'laneline' },
             h('p', null, svc(j.service).short, ' ', pill(j.status, JOB_STATUS_REQ[j.status])),
+            h('p', {class:'sub'}, j.owner ? 'Handled by ' + staffName(j.owner) : 'Not assigned yet'),
             h('div',{'data-test':'part-answers'},facts(detailLines(j,req))),
             j.status === 'declined' && j.declineReason && h('p', { class: 'sub' }, 'Reason: ' + j.declineReason),
             r && h('p', { class: 'sub' }, `Latest from ${r.author}: `, r.text));

@@ -12,8 +12,15 @@ export function email(r,trigger,to,cc=[],body='') {
   (r.outbox ||= []).push({at:new Date().toISOString(),to:Array.isArray(to)?to:[to],cc,subject:`${r.id}: ${r.event.title} — ${subjects[trigger] || trigger}`,trigger,...(body && {body})});
 }
 export const requesterEmail = (r,trigger,body) => email(r,trigger,r.requester.email,r.cc || [],body);
-export const teamEmail = (r,j) => email(r,'new-work',STAFF.filter(p => p.team === j.team).map(p => p.id+'@example.com'));
-export const ownerEmail = (r,j,trigger='assigned') => { if(j.owner) email(r,trigger,j.owner+'@example.com'); };
+function staffEmail(r, trigger, recipients) {
+  const ids = [...new Set([...recipients, ...(r.collaborators || [])])];
+  email(r, trigger, ids.map(id => id + '@example.com'));
+}
+export const teamEmail = (r,j) => staffEmail(r,'new-work',STAFF.filter(p => p.team === j.team).map(p => p.id));
+export const ownerEmail = (r,j,trigger='assigned') => { if(j.owner) staffEmail(r,trigger,[j.owner]); };
+export const requesterReplyEmail = r => staffEmail(r,'requester-replied',r.jobs.map(j=>j.owner).filter(Boolean));
+export const isMine = (request, lanes, person) =>
+  (request.collaborators || []).includes(person) || lanes.some(j => j.owner === person);
 export function received(r) {
   requesterEmail(r,r.openedBy ? 'opened-for-you' : 'received');
   r.jobs.forEach(j => teamEmail(r,j));
@@ -34,6 +41,7 @@ export function merge(source,target,requests) {
     jobIds.set(j.id,destination.id);
   }
   target.thread.push(...source.thread.map(t=>({...t,...(t.jobId ? {jobId:jobIds.get(t.jobId)} : {})})));
+  target.collaborators = [...new Set([...(target.collaborators || []), ...(source.collaborators || [])])];
   target.newReply=!!(target.newReply || source.newReply);
   (target.files ||= []).push(...source.files || []); (target.outbox ||= []).push(...source.outbox || []);
   const links = new Set([...(target.related || []),...(source.related || [])]); links.delete(source.id); links.delete(target.id); target.related = [...links];

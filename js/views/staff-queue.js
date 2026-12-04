@@ -1,9 +1,10 @@
 // Staff queue: one card per request, never one per lane.
 import { h, page, field, input, pill, select } from '../ui.js';
-import { STAFF, TEAMS, OVERALL, facility, JOB_STATUS } from '../config.js';
+import { STAFF, TEAMS, OVERALL, facility, JOB_STATUS, staffName } from '../config.js';
 import { overallStatus, teamsOf, fmtDay, ymd, addDays } from '../model.js';
 import * as store from '../store.js';
 
+import { isMine } from '../actions.js';
 import { download, toCSV, requestRows } from '../export.js';
 const SHOWS = { open: 'Open', mine: 'Mine', unassigned: 'Unassigned', all: 'Everything', overdue:'Overdue', duesoon:'Due in 7 days' };
 const OPEN = ['new', 'inprogress', 'waiting', 'onhold'];
@@ -25,11 +26,13 @@ export function staffQueue(ctx) {
     const mine = lanes(r, t);
     if(status!=='any' && !mine.some(j=>j.status===status)) return false;
     if(priority!=='any' && (r.priority || 'medium')!==priority) return false;
+    if (show === 'mine' && (t === 'all' || t === STAFF.find(p => p.id === ctx.actingAs).team || mine.length)) {
+      return isMine(r, mine, ctx.actingAs);
+    }
     if (t !== 'all' && !mine.length) return false;
     if(show==='overdue') return mine.some(j=>laneOpen(j) && j.due && j.due<today);
     if(show==='duesoon') return mine.some(j=>laneOpen(j) && j.due>=today && j.due<=addDays(today,7));
     if (show === 'all') return true;
-    if (show === 'mine') return mine.some(j => j.owner === ctx.actingAs);
     if (show === 'unassigned') return mine.some(j => !j.owner && laneOpen(j));
     return mine.some(laneOpen);
   };
@@ -49,8 +52,10 @@ export function staffQueue(ctx) {
         lanes(r,team).some(j=>laneOpen(j) && j.due && j.due<today) && h('span',{'data-test':'overdue',class:'pill'},'Overdue'), r.late && pill('late', 'Late request'),
         r.calendar.status === 'cancelled' && pill('cancelled', 'Cancelled')),
       h('div', { class: 'qlanes' }, teams.map(t => {
-        const s = overallStatus({ jobs: r.jobs.filter(j => j.team === t) });
-        return h('span', { class: 'dot s-' + s }, `${TEAMS[t]}: ${OVERALL[s]}`);
+        const jobs = lanes(r, t);
+        const s = overallStatus({ jobs });
+        const owners = [...new Set(jobs.map(j => staffName(j.owner)))].join(', ');
+        return h('span', { class: 'dot s-' + s }, `${TEAMS[t]}: ${OVERALL[s]} · ${owners}`);
       })));
   };
 

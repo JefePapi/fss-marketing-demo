@@ -66,10 +66,12 @@ export function staffRequest(ctx) {
       ]));
 
   // Lanes: one per service, each with its own status, owner and due date.
+  const yours = j => j.owner === ctx.actingAs;
+  const actingTeam = STAFF.find(person => person.id === ctx.actingAs).team;
   const lane = j => {
     const s = svc(j.service), details = detailLines(j, req);
-    return h('section', { class: 'card stack lane', id: 'lane-' + j.id, 'data-test': 'lane', 'data-service': j.service },
-      h('div', null, h('h3', null, s.short), h('p', { class: 'sub' }, TEAMS[j.team] + ' team'), pill(j.status, JOB_STATUS[j.status])),
+    return h('section', { class: 'card stack lane', id: 'lane-' + j.id, 'data-test': 'lane', 'data-service': j.service, 'data-mine': yours(j) ? '1' : null },
+      h('div', null, h('h3', null, s.short), h('p', { class: 'sub' }, TEAMS[j.team] + ' team'), pill(j.status, JOB_STATUS[j.status]), yours(j) && pill('mine', 'Yours')),
       field('lane-status-' + j.id, 'Status', select('lane-status-' + j.id, Object.entries(JOB_STATUS), j.status, ev => {
         log(`${s.short}: status changed from ${JOB_STATUS[j.status]} to ${JOB_STATUS[ev.target.value]}`);
         const completeBefore = req.jobs.every(x=>!openLane(x)); j.status = ev.target.value;
@@ -87,6 +89,14 @@ export function staffRequest(ctx) {
       })),
       (j.owner || openLane(j)) && h('div',{class:'row wrap'},
         j.due && j.due < today && openLane(j) && h('span',{'data-test':'overdue',class:'pill'},'Overdue'),
+        !j.owner && j.team === actingTeam && openLane(j) && h('button', {
+          type:'button', class:'btn', 'data-test':'lane-take', onclick:()=>{
+            j.owner = ctx.actingAs;
+            log(s.short + ': taken by ' + who);
+            ownerEmail(req, j);
+            commit();
+          },
+        }, 'Take it'),
         !j.owner && openLane(j) && h('button',{type:'button',class:'btn','data-test':'lane-autoassign',onclick:()=>{j.owner=autoOwner(store.requests(),j);log(s.short+': auto-assigned to '+staffName(j.owner));ownerEmail(req,j);commit();}},'Auto-assign'),
         j.owner && h('button',{type:'button',class:'btn','data-test':'lane-remind',onclick:()=>{ownerEmail(req,j,'reminder');log('Owner reminded');commit();}},'Remind owner')),
       j.service === 'flash' && field('lane-flashsection-'+j.id,'Flash section',select('lane-flashsection-'+j.id,flashSections.map(x=>[x,x]),j.details.flashSection || defaultFlash(e.facilityId),ev=>{j.details.flashSection=ev.target.value;log('Flash section changed to '+ev.target.value);commit();},{'data-test':'lane-flashsection'})),
@@ -183,6 +193,26 @@ export function staffRequest(ctx) {
       h('button', { class: 'btn primary', type: 'button', id: 'btn-reply', 'data-test': 'reply-send', onclick: post('reply') }, 'Reply to requester'),
       h('button', { class: 'btn', type: 'button', id: 'btn-note', 'data-test': 'note-save', onclick: post('note') }, 'Save private note')));
 
+  const helpers = req.collaborators || [];
+  const collaborators = h('section', {class:'surface stack', id:'collaborators', tabindex:-1},
+    h('h2', null, 'Collaborators'),
+    h('p', {class:'sub'}, 'Helpers who can follow this request.'),
+    helpers.map(id => h('div', {class:'row wrap', 'data-test':'collab'},
+      h('span', {class:'pill'}, staffName(id)),
+      h('button', {class:'btn', type:'button', 'aria-label':'Remove ' + staffName(id), onclick:()=>{
+        req.collaborators = helpers.filter(person => person !== id);
+        log('Removed collaborator: ' + staffName(id));
+        commit();
+      }}, 'Remove'))),
+    field('collab-add', 'Add a collaborator', select('collab-add',
+      [['', 'Choose a person'], ...STAFF.filter(person => !helpers.includes(person.id)).map(person => [person.id, person.name])],
+      '', ev => {
+        if (!ev.target.value) return;
+        req.collaborators = [...helpers, ev.target.value];
+        log('Added collaborator: ' + staffName(ev.target.value));
+        commit();
+      })));
+
   const jump = (id, label) => h('button', {class:'btn', type:'button', onclick:()=>{
     const target = document.getElementById(id);
     if (target.tagName === 'DETAILS') target.open = true;
@@ -205,7 +235,7 @@ export function staffRequest(ctx) {
       h('p', { class: 'sub' }, h('a', { href: '#/status/' + req.id, id: 'see-as-requester' }, 'See what the requester sees'))),
     h('nav', {id:'request-jump', 'aria-label':'Request tools'},
       [['lanes','Status and owners'], ['thread-text','Reply'], ['request-files','Files'],
-        ['merge-into','Merge'], ['history','History']].map(([id,label]) => jump(id,label))),
+        ['collaborators','Collaborators'], ['merge-into','Merge'], ['history','History']].map(([id,label]) => jump(id,label))),
     h('section',{class:'surface request-tools'},
       field('req-priority','Priority',select('req-priority',['low','medium','high','critical'].map(x=>[x,x[0].toUpperCase()+x.slice(1)]),req.priority || 'medium',ev=>{req.priority=ev.target.value;log('Priority changed to '+req.priority[0].toUpperCase()+req.priority.slice(1));commit();})),
       h('button',{id:'print-request',class:'btn',type:'button',onclick:()=>window.print()},'Print request'),
@@ -216,8 +246,8 @@ export function staffRequest(ctx) {
       h('h2', null, 'Files from the requester (' + (req.files?.length || 0) + ')'), attachments(req.files)),
     h('section', { class: 'surface stack', id: 'lanes', tabindex:-1 },
       h('h2', null, req.jobs.length ? 'Status and owners' : 'Calendar only: no team work'),
-      h('div', { class: 'lanes' }, req.jobs.map(lane)), addPart),
-    calCard, thread,
+      h('div', { class: 'lanes' }, [...req.jobs].sort((a,b) => yours(b) - yours(a)).map(lane)), addPart),
+    calCard, thread, collaborators,
     h('section',{class:'surface stack',id:'email-log'},h('h2',null,'Email log — Demo: nothing is sent'),
       (req.outbox || []).map(x=>h('p',{'data-test':'email-entry','data-trigger':x.trigger},`${fmtStamp(x.at)} · To: ${x.to.join(', ')} · Cc: ${x.cc.join(', ')} · ${x.subject}`, isRequesterEmail(x) && emailOpen(req, x))),
       h('button',{id:'resend-receipt',class:'btn',type:'button',onclick:()=>{requesterEmail(req,'resend');log('Receipt re-sent (demo)');commit();}},'Re-send receipt')),
