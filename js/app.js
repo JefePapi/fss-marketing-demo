@@ -209,6 +209,7 @@ const originalBrand = [...$('brand').childNodes];
 window.addEventListener('designchange', () => {
   designSelect.value = currentTheme();
   $('brand').replaceChildren(...(themeBrand() || originalBrand));
+  if (!activeContext) return;
   // Only the home content and wizard illustration depend on the art module.
   // Keep live form controls, their selection, draft values, and open dialogs.
   if (!activeContext.parts.length) {
@@ -248,8 +249,9 @@ function refreshExternal() {
   }
   render({external:true});
 }
-await store.withDataLock(() => store.init());
-initFeedbackControls();
+const ready = Promise.all([store.withDataLock(() => store.init()), initTheme()]);
+initFeedbackControls(ready);
+await ready;
 $('pause-motion').addEventListener('click', () => { store.pref('still', !store.pref('still')); drawMotion(); });
 drawMotion();
 window.addEventListener('storage', event => {
@@ -270,4 +272,3 @@ window.addEventListener('stalesave', () => {
 });
 window.addEventListener('hashchange', () => render());
 render();
-initTheme();
