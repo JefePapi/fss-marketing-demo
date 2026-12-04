@@ -560,6 +560,22 @@ main app module byte for byte. The calendar already derives its events
 from requests and exports the sheet columns. This item adds a same-browser
 sharing mock and outside intake through the existing forms.
 
+**Close-out:** Open calendars refresh across tabs in the same browser.
+The read-only label explains the mock. The event and non-event forms
+accept outside work through the existing routes, and staff can find it
+by organization, team and Done status. The sample calendar CSV, XLS
+and ICS match PR A byte for byte. The largest initial design is 190,981
+of 220,000 bytes.
+
+Unit 86 vs 82, relay 90 vs 90, Playwright 558 vs 536 with the same five
+skips, and standalone Firefox 69 vs 69. No new failing names. Syntax,
+formats, size and registry audit passed. Security checklist records
+13 PASS, 0 FAIL, 2 N/A. Relay is byte-identical to PR A. Reset, storage
+lifetime and backups are unchanged. Ready for independent PR review.
+
+Real shared calendar access and repeating events are Phase 2 questions.
+Shared storage with backup and restore comes first in that phase.
+
 ## Parking lot
 - Pointer-following light on glass cards (cut per the plan's cut order).
 - Real shared storage so every visitor sees the same calendar (needs a hosting answer).
