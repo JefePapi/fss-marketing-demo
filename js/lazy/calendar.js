@@ -149,7 +149,9 @@ export function calendarView(ctx) {
     for (let d = 1; d <= daysInMonth(ym); d++) {
       const date = `${ym}-${String(d).padStart(2, '0')}`;
       if (hol[date]) rows.push(h('p', { class: 'holrow' }, h('strong', null, fmtDay(date)), ' ', hol[date]));
-      for (const ev of byDate[date] || []) rows.push(rowButton(ev, 'ev'));
+      for (const ev of byDate[date] || []) rows.push(rowButton(ev, 'ev'),
+        h('p', {class:'print-fact'}, fmtDay(ev.date) + ' · ' + shortTime(ev) + ' · ',
+          h('strong', null, ev.title), ' · ' + ev.where + ' · ' + CAL_STATUS[ev.status]));
     }
     return h('section', { class: 'month-block stack', id: 'mon-' + ym, 'data-test': 'list-month' },
       h('h3', { class: 'month-banner' }, fmtMonth(ym)), rows.length ? rows : h('p', { class: 'sub' }, 'No events.'));

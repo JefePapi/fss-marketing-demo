@@ -354,3 +354,34 @@ test('Marketing can start your caller request with the existing staff box ticked
   await page.goto('./#/request?caller=1');
   await expect(at(page, 'f-bystaff')).toHaveCount(0);
 });
+
+test('print media keeps the summary and demo labels in five designs', async ({page}) => {
+  await page.goto('./#/staff');
+  const id = await firstSample(page);
+  for (const design of ['a','a-light','b','c','current']) {
+    await page.emulateMedia({media:'screen'});
+    await page.goto('./?theme=' + design + '#/staff/' + id);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', design);
+    await expect(at(page, 'history')).not.toHaveAttribute('open', '');
+    await page.emulateMedia({media:'print'});
+    await expect(at(page, 'staff-request-id')).toBeVisible();
+    await expect(at(page, 'facts')).toBeVisible();
+    await expect(at(page, 'lanes')).toContainText('In progress');
+    await expect(at(page, 'lanes').locator('.print-fact').first()).toHaveText('Owner: Maya Chen');
+    await expect(at(page, 'thread')).toContainText('Two sample sponsors asked');
+    await expect(at(page, 'history').locator('li').first()).toBeVisible();
+
+    for (const [hash, hook] of [['staff/' + id,'staff-request-id'], ['status/' + id,'status-id'], ['calendar?view=list','agenda']]) {
+      await page.goto('./?theme=' + design + '#/' + hash);
+      await expect(at(page, hook)).toBeVisible();
+      await expect(at(page, 'demo-banner')).toContainText('sample data');
+      await expect(at(page, 'site-footer')).toContainText('Unofficial prototype');
+      await expect(at(page, 'app').locator('button:visible,select:visible,nav:visible')).toHaveCount(0);
+      await expect(at(page, 'trial-bar')).toBeHidden();
+      await expect(at(page, 'theme-select')).toBeHidden();
+      await expect(at(page, 'app').locator('h1')).toHaveCSS('color', 'rgb(17, 17, 17)');
+      if (hash.startsWith('status')) await expect(at(page, 'app')).not.toContainText('Two sample sponsors asked');
+      if (hook === 'agenda') await expect(at(page, hook).locator('.print-fact').filter({hasText:'Fall Fest 5K'})).toBeVisible();
+    }
+  }
+});

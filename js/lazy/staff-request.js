@@ -91,6 +91,7 @@ export function staffRequest(ctx) {
       j.status === 'declined' && field('lane-reason-' + j.id, 'Why declined? (short reason)', input('lane-reason-' + j.id, 'text', j.declineReason || '', null, {
         maxlength: 120, 'data-test': 'lane-reason', onchange: ev => { j.declineReason = ev.target.value.trim(); log(`${s.short}: decline reason set`); store.save(); },
       })),
+      h('p', {class:'print-fact'}, 'Owner: ' + staffName(j.owner)),
       field('lane-owner-' + j.id, 'Owner', select('lane-owner-' + j.id, [['', 'Unassigned'], ...STAFF.filter(p => p.team === j.team).map(p => [p.id, p.name])], j.owner || '', ev => {
         log(`${s.short}: owner changed from ${staffName(j.owner)} to ${staffName(ev.target.value)}`);
         j.owner = ev.target.value || null; ownerEmail(req,j); commit();
