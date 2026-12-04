@@ -54,6 +54,7 @@ const VIEWS = {
         });
     }
   },
+  try: lazyView(() => import('./lazy/try.js'), 'tryView'),
   mail: lazyView(() => import('./lazy/mail.js'), 'mailView'),
   calendar: lazyView(() => import('./lazy/calendar.js'), 'calendarView'),
 };
@@ -128,12 +129,15 @@ function drawTrialBar(ctx) {
     else if (ctx.staffSide) go('#/status/' + requestId);
     else go(requestId ? '#/staff/' + requestId : '#/staff');
   };
+  if (ctx.parts[0] === 'try' && !store.pref('guideSeen')) store.pref('guideSeen', true);
   trialBar.replaceChildren(h('span', {id:'role-now'}, role),
     h('div', {class:'trial-actions'},
       h('button', {class:'btn', type:'button', id:'role-switch', onclick:switchSide},
         ctx.staffSide ? 'Switch to Requester' : 'Switch to Marketing'),
       h('a', {id:'nav-mail', href:'#/mail', 'aria-current':ctx.parts[0] === 'mail' ? 'page' : null},
-        'Mail (demo)', h('span', {id:'mail-count', class:'count', 'aria-label':'Unread mail'}, unreadMail(ctx)))));
+        'Mail (demo)', h('span', {id:'mail-count', class:'count', 'aria-label':'Unread mail'}, unreadMail(ctx))),
+      h('a', {id:'try-link', href:'#/try', 'aria-current':ctx.parts[0] === 'try' ? 'page' : null},
+        store.pref('guideSeen') ? 'Guide' : 'New here? Try the whole process, step by step')));
 }
 
 async function render(opts = {}) {

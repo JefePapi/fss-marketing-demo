@@ -7,7 +7,7 @@ Intended address: `https://jefepapi.github.io/fss-marketing-demo/` (GitHub Pages
 
 ## What the demo shows (about one minute)
 
-1. **One request, typed once.** Tap *Marketing for an event or program*, then *Fill with sample answers*.
+1. **One request, typed once.** Tap *Start a request* (or *Marketing for an event or program*), then *Fill with sample answers*.
 2. **Tick what you need** (flyers, Flash magazine, sponsors…). Today that is several separate forms.
 3. **Send request → one number** (`MKT-26-0142` on a fresh browser).
 4. **See it as staff (demo):** one request, a lane per service, each with its own status and owner.

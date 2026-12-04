@@ -7,6 +7,7 @@ export function aboutView(ctx) {
   return page(
     h('div', { class: 'surface stack' },
       h('h1', { tabindex: '-1' }, 'About this demo'),
+      h('a', {class:'btn', href:'#/try'}, 'Try the whole process'),
       h('p', null, 'This is an unofficial prototype for 52 FSS Marketing review. It is not an official Air Force or government site. It shows how one request could replace several forms and fill the rolling calendar by itself.')),
     h('div', { class: 'surface stack' },
       h('h2', null, 'What is fake'),
@@ -27,7 +28,7 @@ export function aboutView(ctx) {
       store.memoryOnly() && h('p', { class: 'note warn' }, 'This browser is blocking storage. Changes will not be kept after you close this page.')),
     h('div', { class: 'surface stack' },
       h('h2', null, 'Not in this demo'),
-      h('p', null, 'Real email, file uploads, accounts, website-change-only requests, repeating events, proofing rounds, hiding money fields, account administration and shared data between visitors are left out on purpose. A gap here is not a decision about the real system.')),
+      h('p', null, 'Real email, file uploads, accounts, repeating events, proofing rounds, hiding money fields, account administration and shared data between visitors are left out on purpose. A gap here is not a decision about the real system.')),
     h('div', { class: 'surface stack' },
       h('h2', null, 'Start over'),
       h('p', null, `${store.requests().length} requests are saved in this browser.`),

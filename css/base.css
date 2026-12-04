@@ -195,3 +195,14 @@ html:not([data-theme=current]) [data-test=area-today][data-open="1"] { color:var
   #history summary { list-style:none }
   #history::details-content { content-visibility:visible; block-size:auto }
 }
+
+#try-link { display:inline-flex; align-items:center; color:inherit }
+.try-step { padding-block:6px; break-inside:avoid }
+.try-step .btn,.try-tick { min-height:44px }
+.try-tick { display:inline-flex; align-items:center; gap:8px; padding-inline:8px }
+.try-tick input { width:20px; height:20px }
+@media (max-width:600px) {
+  #trial-bar { display:block }
+  .trial-actions { column-gap:8px }
+  #role-now { display:block }
+}
