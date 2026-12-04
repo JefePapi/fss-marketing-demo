@@ -71,6 +71,17 @@ test('outside organization changes only Notes and DESCRIPTION and is safe in spr
   assert.match(toCSV(formula), /"Outside: '=SUM\(1\)/);
   assert.match(toXLS(formula), />Outside: '=SUM\(1\)/);
 });
+test('M4 escapes CRLF in the organization inside the ICS description', () => {
+  const now = new Date(2026, 11, 4, 12);
+  const request = buildSeeds(now)[0];
+  request.event.facilityId = OUTSIDE;
+  request.event.org = 'Sample Scouts\r\nATTENDEE:mailto:sample@example.com';
+  const lines = toICS([request], calWindow(now), now).replace(/\r\n[ \t]/g, '').split('\r\n');
+  const description = lines.find(line => line.startsWith('DESCRIPTION:'));
+  assert.ok(description.startsWith(String.raw`DESCRIPTION:Outside: Sample Scouts\nATTENDEE:mailto:sample@example.com · `));
+  assert.equal(lines.some(line => line.startsWith('ATTENDEE:')), false);
+});
+
 test('all three calendar files are byte-identical with only the 36 merged-main samples', () => {
   process.env.TZ = 'Europe/Berlin';
   const now = new Date(2026, 11, 4, 12);

@@ -176,8 +176,8 @@ js/seed.js            36 invented requests (dates relative to today), holidays
 js/model.js           pure: overallStatus, heskTicketCount, leadTime, calWindow, calendarEvents
 js/export.js          pure row builders + CSV / XLS / ICS strings, download helper
 js/ui.js              h() DOM helper, form controls, toast, sheet/popover, clipboard
-js/views/             home, request, sent, status, staff queue and activities
-js/lazy/              on-demand calendar, non-event form, staff request details, demo mailbox, email preview, reports and feedback
+js/views/             home, request, sent, status and activities
+js/lazy/              on-demand calendar, non-event form, staff-queue.js, staff request details, demo mailbox, email preview, reports and feedback
 tests/                model, export and seed tests for `node --test`
 robots.txt  .nojekyll  AGENTS.md  BACKLOG.md
 ```
@@ -1033,5 +1033,27 @@ Totals **13 PASS, 0 FAIL, 2 N/A**.
 | Browser data and Reset | PASS | Roles and drafts stay per tab. Web Locks serialize shared writes where available, and the saved revision is checked before a write. A pending write can resume after navigation when its base snapshot is current. Rejected snapshots retain the last good state. Reset still restores the samples, clears local files and feedback, and updates other tabs. |
 | Production data | N/A | Production inspection read the public module and GitHub refs. |
 | Real email delivery | N/A | The mailbox and Email log display simulated messages in this browser. |
+
+Totals **13 PASS, 0 FAIL, 2 N/A**.
+
+### Security checklist for PR #9 round 1 (backlog #22)
+
+| Check | Result | Evidence |
+|---|---|---|
+| Login and permission guards | PASS | Existing staff, manager and calendar route guards remain in place. The caller checkbox still requires Marketing. |
+| Packages | PASS | The manifest and lockfile match main. Tests used the existing Playwright installation and browser binaries. |
+| Dependency audit | PASS | Both the full and production-only npm audits reported zero vulnerabilities. |
+| Secrets and sample data | PASS | New fixtures use made-up requests and example.com. The app adds no credentials or real contact details. |
+| Outbound data | PASS | Startup recovery, role changes and stale-save notices use browser APIs. The app adds no outbound calls. |
+| Typed text | PASS | The changed user-facing message is built with `h()`. The existing literal-markup checks still exercise the mailbox. |
+| Spreadsheet formula neutralization | PASS | CSV and XLS still neutralize formula-like organization names. The sample exports match the pinned byte hashes. |
+| File formats | PASS | All tracked JS and MJS files pass syntax checks. Tracked JSON parses and changed text is valid UTF-8. Snapshot tests reject non-array outbox recipients. The ICS test verifies that CRLF stays inside DESCRIPTION. |
+| CSP, CORS and Turnstile | PASS | The HTML entry points and `relay/` match the baseline byte for byte. |
+| Artwork and official marks | PASS | This round changes no artwork, asset files or screenshot references. |
+| Search indexing | PASS | The HTML noindex directives and robots.txt match the baseline. |
+| Demo labels and hooks | PASS | Tests cover the banner and footer during startup fallback and the queue load error. The mailbox test checks “Nothing is sent.” |
+| Browser data and Reset | PASS | Startup can display the saved data while the Web Lock remains held. Recovery checks the saved base before writing. Refused quiet saves and detected lock-free collisions show the stale note. The caller draft survives reload. Reset keeps its existing behavior. |
+| Production data | N/A | Production inspection read the public app module and Git refs. |
+| Real email delivery | N/A | The mailbox is simulated browser data. |
 
 Totals **13 PASS, 0 FAIL, 2 N/A**.

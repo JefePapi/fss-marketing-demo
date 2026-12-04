@@ -192,9 +192,10 @@ const SERVICE_EXTRAS = {
 export function requestView(ctx) {
   if (!d) { sending = false; const remembered = store.pref('contact'); d = { ...blank(), ...(remembered || {}), remember: !!remembered, ...(store.getDraft() || {}) }; if(typeof d.qty !== 'object') d.qty = {}; }
   const today = ymd(ctx.now), save = () => store.setDraft(d);
-  if (ctx.staff && ctx.entering && ctx.params.get('caller') === '1') {
+  if (ctx.staff && ctx.params.get('caller') === '1' && !history.state?.callerStarted) {
     d.step = 1;
     d.bystaff = true;
+    history.replaceState({...history.state, callerStarted:true}, '');
     errs = {};
     save();
   }

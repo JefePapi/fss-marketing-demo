@@ -59,7 +59,7 @@ const VIEWS = {
 };
 const $ = id => document.getElementById(id);
 const root = document.documentElement;
-let lastPath = null, lastHash;
+let lastPath = null;
 
 function parse() {
   const raw = location.hash.replace(/^#\/?/, ''), cut = raw.indexOf('?');
@@ -144,7 +144,6 @@ async function render(opts = {}) {
   const staffSide=!readonly && !!store.pref('staff'), role=store.pref('role') || 'marketing';
   const manager=staffSide ? MANAGERS.find(m=>m.demo && m.id===role) || null : null;
   const ctx = {
-    entering: lastHash !== location.hash,
     parts: name ? parts : [], params, now: new Date(), readonly, external: !!opts.external,
     staffSide, role, manager, staff:staffSide && !manager,
     actingAs: STAFF.some(s => s.id === store.pref('actingAs')) ? store.pref('actingAs') : STAFF[0].id,
@@ -158,7 +157,6 @@ async function render(opts = {}) {
   const areaEditor = isAreaEditor(parts);
   if (!path.includes('/edit/') && path !== 'activities/new' && !areaEditor) dropActivityDraft();
   lastPath = path;
-  lastHash = location.hash;
 
   root.classList.toggle('readonly', readonly);
   $('about-link').hidden = readonly;
@@ -232,7 +230,7 @@ window.addEventListener('designerror', () => {
 
 const trialBar = h('div', {id:'trial-bar'});
 const staleNote = h('p', {id:'stale-note', class:'note', role:'status', hidden:true},
-  'Another window changed this first. Nothing was lost. Please do your last step again.');
+  'Another window changed this request. Please do your last step again.');
 $('app').before(trialBar, staleNote);
 
 function isAreaEditor(parts) {
@@ -249,9 +247,25 @@ function refreshExternal() {
   }
   render({external:true});
 }
-const ready = Promise.all([store.withDataLock(() => store.init()), initTheme()]);
-initFeedbackControls(ready);
-const [stale] = await ready;
+let dataStarted = false, preview = false, timer;
+const dataReady = store.withDataLock(() => {
+  dataStarted = true;
+  return store.init(undefined, {resume:preview});
+});
+const ready = Promise.all([dataReady, initTheme()]);
+const deadline = new Promise(resolve => { timer = setTimeout(resolve, 1500); });
+const firstRender = Promise.race([ready, deadline]);
+initFeedbackControls(firstRender);
+await firstRender;
+clearTimeout(timer);
+if (!dataStarted) {
+  preview = true;
+  store.init(undefined, {preview:true});
+}
+dataReady.then(stale => {
+  if (preview) refreshExternal();
+  if (stale) staleNote.hidden = false;
+});
 $('pause-motion').addEventListener('click', () => { store.pref('still', !store.pref('still')); drawMotion(); });
 drawMotion();
 window.addEventListener('storage', event => {
@@ -272,4 +286,3 @@ window.addEventListener('stalesave', () => {
 });
 window.addEventListener('hashchange', () => render());
 render();
-if (stale) staleNote.hidden = false;

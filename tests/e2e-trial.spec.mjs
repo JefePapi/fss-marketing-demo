@@ -43,6 +43,12 @@ async function publishSnapshot(page, form) {
     if (form === 'date number') saved.requests[0].submittedAt = 123;
     if (form === 'date string') saved.requests[0].submittedAt = 'invalid date';
     if (form === 'hours') saved.activities[0].info.week[0] = 123;
+    if (form === 'outbox to' || form === 'outbox cc') {
+      saved.requests[0].outbox = [{
+        at: saved.requests[0].submittedAt, trigger:'received', to:[], cc:[],
+        [form.slice('outbox '.length)]:'sample@example.com',
+      }];
+    }
     localStorage.setItem(key, JSON.stringify(saved));
   }, {key:STORE_KEY, form});
 }
@@ -103,7 +109,7 @@ test('missing a storage event cannot erase a newer change to your request', asyn
   await at(requester, 'status-send').click();
   await expect.poll(async () => (await requestData(requester, id)).thread.at(-1)?.text).toBe('Sample newer reply');
   await at(staff, 'req-priority').selectOption('low');
-  await expect(at(staff, 'stale-note')).toHaveText('Another window changed this first. Nothing was lost. Please do your last step again.');
+  await expect(at(staff, 'stale-note')).toHaveText('Another window changed this request. Please do your last step again.');
   await expect(at(staff, 'thread')).toContainText('Sample newer reply');
   await expect(at(staff, 'req-priority')).toHaveValue('critical');
   expect((await requestData(staff, id)).thread.at(-1)?.text).toBe('Sample newer reply');
@@ -122,6 +128,7 @@ for (const [mutant, forms] of [
   ['n4', ['mail','activities','notices']],
   ['n5', ['date number','date string']],
   ['n9', ['hours']],
+  ['M5', ['outbox to','outbox cc']],
 ]) {
   test(`${mutant} rejects a whole snapshot and keeps the last good calendar`, async ({page:viewer, context}) => {
     const errors = [];
@@ -203,8 +210,11 @@ test('the trial strip names the roles and switches sides on the same request', a
   await at(page, 'acting-as').selectOption('priya');
   await expect(at(page, 'role-now')).toHaveText('Marketing — Priya Nair (Flash)');
   await expect(page.getByRole('heading', {name:'Flash queue'})).toBeVisible();
-  const id = await firstSample(page);
-  await card(page, id).click();
+  const otherRequest = at(page, 'queue-list').locator('[data-test=queue-card]').nth(1);
+  const id = await otherRequest.getAttribute('data-request');
+  expect(id).not.toBe(await firstSample(page));
+  await otherRequest.click();
+  await expect(at(page, 'staff-request-id')).toHaveText(id);
   await at(page, 'role-switch').click();
   await expect(at(page, 'status-id')).toHaveText(id);
   await expect(at(page, 'role-now')).toHaveText('You are trying: Requester');
@@ -248,6 +258,7 @@ test('demo mail carries the receipt, question, answer and finished update to the
   const openMail = async () => {
     await at(page, 'nav-mail').click();
     await expect(page.getByRole('heading', {name:'Demo mailbox'})).toBeVisible();
+    await expect(at(page, 'app').getByText(/Nothing is sent\./)).toBeVisible();
   };
   await page.goto('./#/');
   await expect(at(page, 'nav-mail')).toBeVisible();
@@ -375,7 +386,7 @@ test('print media keeps the summary and demo labels in five designs', async ({pa
     await page.emulateMedia({media:'print'});
     await expect(at(page, 'staff-request-id')).toBeVisible();
     await expect(at(page, 'facts')).toBeVisible();
-    await expect(at(page, 'lanes')).toContainText('In progress');
+    await expect(at(page, 'lanes').locator('.pill').getByText('In progress', {exact:true}).first()).toBeVisible();
     await expect(at(page, 'lanes').locator('.print-fact').first()).toHaveText('Owner: Maya Chen');
     await expect(at(page, 'thread')).toContainText('Two sample sponsors asked');
     await expect(at(page, 'history').locator('li').first()).toBeVisible();
@@ -451,4 +462,173 @@ test('your reply survives navigation while the shared write lock is busy', async
     await page.goto('./#/staff/' + id);
   } finally { await peer.evaluate(() => window.releaseWrite()); }
   await expect(at(page, 'thread')).toContainText('Sample reply while the write waits');
+});
+
+test('M1 reload refuses a pending edit based on an older snapshot', async ({page:editor, context}) => {
+  await editor.goto('./#/staff');
+  const id = await firstSample(editor);
+  await editor.goto('./#/staff/' + id);
+  const writer = await context.newPage();
+  await writer.goto('./#/');
+  await writer.evaluate(key => {
+    window.writerDone = navigator.locks.request(key, async () => {
+      await new Promise(resolve => { window.writeNewer = resolve; });
+      const saved = JSON.parse(localStorage.getItem(key));
+      saved.revision++;
+      saved.requests[0].priority = 'high';
+      localStorage.setItem(key, JSON.stringify(saved));
+    });
+  }, STORE_KEY);
+  await expect.poll(() => writer.evaluate(() => typeof window.writeNewer)).toBe('function');
+  try {
+    await at(editor, 'req-priority').selectOption('low');
+    await expect.poll(() => editor.evaluate(() =>
+      JSON.parse(sessionStorage.getItem('mktdemo.pending-write'))?.next.requests[0].priority)).toBe('low');
+    await editor.reload({waitUntil:'commit'});
+  } finally {
+    await writer.evaluate(() => { window.writeNewer(); return window.writerDone; });
+  }
+  await expect(at(editor, 'req-priority')).toHaveValue('high');
+  await expect(at(editor, 'stale-note')).toBeVisible();
+  expect((await requestData(writer, id)).priority).toBe('high');
+});
+
+test('first render shows the saved request while another window holds the data lock', async ({page:holder, context}) => {
+  await holder.goto('./#/');
+  const id = await firstSample(holder);
+  await holder.evaluate(key => {
+    window.lockDone = navigator.locks.request(key, () => new Promise(resolve => { window.release = resolve; }));
+  }, STORE_KEY);
+  await expect.poll(() => holder.evaluate(() => typeof window.release)).toBe('function');
+  const reader = await context.newPage();
+  try {
+    const before = await requestData(holder, id);
+    await reader.goto('./#/staff/' + id, {waitUntil:'commit'});
+    await expect(at(reader, 'staff-request-id')).toHaveText(id, {timeout:5000});
+    await expect(at(reader, 'demo-banner')).toBeVisible();
+    await expect(at(reader, 'site-footer')).toBeVisible();
+    expect(await requestData(holder, id)).toEqual(before);
+  } finally {
+    await holder.evaluate(() => { window.release(); return window.lockDone; });
+  }
+});
+
+test('a refused quiet save refreshes the request and shows the stale note', async ({page:editor, context}) => {
+  await editor.addInitScript(() => {
+    window.addEventListener('storage', event => event.stopImmediatePropagation(), true);
+    document.addEventListener('visibilitychange', event => event.stopImmediatePropagation(), true);
+    document.hasFocus = () => false;
+  });
+  const writer = await context.newPage();
+  await writer.goto('./#/');
+  const id = await firstSample(writer);
+  await writer.evaluate(key => {
+    const saved = JSON.parse(localStorage.getItem(key));
+    saved.revision++;
+    saved.requests[0].newReply = true;
+    localStorage.setItem(key, JSON.stringify(saved));
+  }, STORE_KEY);
+  await editor.goto('./#/staff/' + id);
+  await expect(at(editor, 'staff-request-id')).toHaveText(id);
+  await publishSnapshot(writer);
+  await editor.evaluate(() => {
+    document.hasFocus = () => true;
+    window.dispatchEvent(new Event('focus'));
+  });
+  await expect(at(editor, 'stale-note')).toBeVisible();
+  await expect(editor.getByRole('heading', {name:'Sample changed title'})).toBeVisible();
+  await at(editor, 'req-priority').selectOption('low');
+  await expect.poll(async () => (await requestData(writer, id)).priority).toBe('low');
+  expect((await requestData(writer, id)).event.title).toBe('Sample changed title');
+});
+
+test('a competing lock-free save at the same revision shows the stale note', async ({page:editor, context}) => {
+  await editor.addInitScript(() => {
+    navigator.locks.request = () => Promise.reject(new DOMException('Locks denied', 'SecurityError'));
+  });
+  await editor.goto('./#/staff');
+  const id = await firstSample(editor);
+  await editor.goto('./#/staff/' + id);
+  const writer = await context.newPage();
+  await writer.goto('./#/');
+  // Model the other writer reading before the edit and winning the write after it.
+  await writer.evaluate(key => { window.beforeEdit = JSON.parse(localStorage.getItem(key)); }, STORE_KEY);
+  await at(editor, 'req-priority').selectOption('low');
+  await expect.poll(async () => (await requestData(editor, id)).priority).toBe('low');
+  await writer.evaluate(key => {
+    window.beforeEdit.revision++;
+    window.beforeEdit.requests[0].priority = 'high';
+    localStorage.setItem(key, JSON.stringify(window.beforeEdit));
+  }, STORE_KEY);
+  await expect(at(editor, 'stale-note')).toBeVisible();
+  await expect(at(editor, 'req-priority')).toHaveValue('high');
+});
+
+test('the caller form keeps step 3 and the draft after reloading', async ({page}) => {
+  await page.goto('./#/staff');
+  await at(page, 'new-for-caller').click();
+  await expect(at(page, 'f-bystaff')).toBeChecked();
+  await at(page, 'fill-sample').click();
+  await at(page, 'f-bystaff').uncheck();
+  await at(page, 'btn-next').click();
+  await at(page, 'f-title').fill('Sample caller draft');
+  await at(page, 'btn-next').click();
+  await at(page, 'svc-print').check();
+  await page.reload();
+  await expect(at(page, 'step-3')).toBeVisible();
+  await expect(at(page, 'svc-print')).toBeChecked();
+  await at(page, 'btn-back').click();
+  await expect(at(page, 'f-title')).toHaveValue('Sample caller draft');
+  await at(page, 'btn-back').click();
+  await expect(at(page, 'f-bystaff')).not.toBeChecked();
+});
+
+const queueModule = '**/js/lazy/staff-queue.js';
+
+test('M6 queue shows loading and a side switch during the delay wins', async ({page}) => {
+  let release;
+  const delayed = new Promise(resolve => { release = resolve; });
+  await page.route(queueModule, async route => {
+    await delayed;
+    await route.continue();
+  });
+  await page.goto('./#/');
+  const loaded = page.waitForResponse(queueModule);
+  try {
+    await at(page, 'role-switch').click();
+    await expect(at(page, 'app').getByRole('status')).toHaveText('Loading page…');
+    await at(page, 'role-switch').click();
+    await expect(at(page, 'start-request')).toBeVisible();
+  } finally {
+    release();
+    await loaded;
+  }
+  await expect(at(page, 'start-request')).toBeVisible();
+  await expect(at(page, 'queue-list')).toHaveCount(0);
+});
+
+test('M6 queue sync uses the cached view without a loading flash', async ({page, context}) => {
+  await page.goto('./#/staff?team=all');
+  const id = await firstSample(page);
+  await expect(card(page, id)).toBeVisible();
+  await at(page, 'app').evaluate(app => {
+    window.loadingShown = false;
+    new MutationObserver(records => {
+      if (records.some(record => Array.from(record.addedNodes).some(node =>
+        node.textContent === 'Loading page…'))) window.loadingShown = true;
+    }).observe(app, {childList:true});
+  });
+  const writer = await context.newPage();
+  await writer.goto('./#/');
+  await publishSnapshot(writer);
+  await expect(card(page, id)).toContainText('Sample changed title');
+  expect(await page.evaluate(() => window.loadingShown)).toBe(false);
+});
+
+test('M6 queue shows the retry message when the module returns 404', async ({page}) => {
+  await page.route(queueModule, route => route.fulfill({status:404}));
+  await page.goto('./#/staff');
+  await expect(at(page, 'app').getByRole('button', {name:'Page could not load. Try again', exact:true})).toBeVisible();
+  await expect(at(page, 'demo-banner')).toBeVisible();
+  await expect(at(page, 'site-footer')).toBeVisible();
 });

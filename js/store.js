@@ -10,7 +10,7 @@ const PREFS_KEY = 'mktdemo.prefs', DRAFT_KEY = 'mktdemo.draft';
 let externalSave = false;
 let state = null, persisted = null, persistedRevision = 0, memOnly = false, tabPrefs = null, prefs = null, draftMem = null;
 const TAB_KEY = 'mktdemo.tab-role', PENDING = 'mktdemo.pending-write';
-let writeSeq = 0;
+let writeSeq = 0, dataLocked = true, unlockedWrite = false;
 const rolePrefs = ['staff', 'role', 'actingAs'];
 
 const feedbackKey = 'mktdemo.feedback';
@@ -19,7 +19,11 @@ export async function withFeedbackLock(change, key = feedbackKey) {
   return withLock(key, change);
 }
 export function withDataLock(change) {
-  return withLock(STORE_KEY, change);
+  return withLock(STORE_KEY, locked => {
+    dataLocked = locked;
+    try { return change(); }
+    finally { dataLocked = true; }
+  });
 }
 async function withLock(key, change) {
   let acquired = false;
@@ -27,13 +31,13 @@ async function withLock(key, change) {
     const locks = globalThis.navigator?.locks;
     if (locks) return await locks.request(key, () => {
       acquired = true;
-      return change();
+      return change(true);
     });
   } catch (error) {
     if (acquired) throw error;
     // Embedded browsers may deny Web Locks along with persistent storage.
   }
-  return change();
+  return change(false);
 }
 export function feedbackEntries() {
   const entries = feedbackMemory ?? readJson('localStorage', feedbackKey);
@@ -80,26 +84,39 @@ function storedSnapshot() {
     return undefined;
   }
 }
-export function init(now = new Date()) {
-  prefs = readJson('localStorage', PREFS_KEY) || {};
+export function init(now = new Date(), {preview = false, resume = false} = {}) {
   const raw = storedSnapshot();
-  tabPrefs = raw === null ? null : readJson('sessionStorage', TAB_KEY);
-  if (!tabPrefs) {
-    tabPrefs = Object.fromEntries(rolePrefs.map(key => [key, prefs[key]]));
-    writeJson('sessionStorage', TAB_KEY, tabPrefs);
+  if (!resume) {
+    prefs = readJson('localStorage', PREFS_KEY) || {};
+    tabPrefs = raw === null ? null : readJson('sessionStorage', TAB_KEY);
+    if (!tabPrefs) {
+      tabPrefs = Object.fromEntries(rolePrefs.map(key => [key, prefs[key]]));
+      writeJson('sessionStorage', TAB_KEY, tabPrefs);
+    }
   }
-  const pending = readJson('sessionStorage', PENDING);
+  if (preview) {
+    if (!install(raw, now)) loadSamples(now);
+    return;
+  }
+  // A save started from the preview already has its own queued lock request.
+  const pending = resume && writeSeq ? null : readJson('sessionStorage', PENDING);
   if (pending) writeJson('sessionStorage', PENDING, null);
-  if (install(raw, now)) {
+  if ((resume && raw && raw === persisted) || install(raw, now)) {
     if (!pending) return;
     if (pending.base !== raw || !install(JSON.stringify(pending.next), now)) return true;
     persisted = raw;
     persist();
     return;
   }
-  state = fresh(now);
-  setActivities(state.activities);
+  loadSamples(now);
   persist();
+}
+function loadSamples(now) {
+  state = fresh(now);
+  persisted = null;
+  persistedRevision = 0;
+  unlockedWrite = false;
+  setActivities(state.activities);
 }
 export function flagExternalSave(event) {
   if (event.key !== STORE_KEY || event.storageArea !== box('localStorage')) return false;
@@ -143,14 +160,27 @@ function install(raw, now, checkRevision = false) {
   persistedRevision = revision;
   return true;
 }
+function staleSave() {
+  queueMicrotask(() => globalThis.window?.dispatchEvent(new Event('stalesave')));
+}
+function installExternal(raw, checkRevision) {
+  const previous = persisted, revision = persistedRevision, mayHaveLostWrite = unlockedWrite;
+  if (!install(raw, undefined, checkRevision)) return false;
+  if (raw !== previous) {
+    unlockedWrite = false;
+    // Without Web Locks two tabs can both write the same next revision.
+    if (mayHaveLostWrite && persistedRevision === revision) staleSave();
+  }
+  return true;
+}
 export function sync() {
   if (!externalSave) return false;
   externalSave = false;
-  return install(storedSnapshot());
+  return installExternal(storedSnapshot());
 }
 export function syncLatest() {
   const raw = storedSnapshot();
-  return raw !== persisted && install(raw, undefined, true);
+  return raw !== persisted && installExternal(raw, true);
 }
 function persist() {
   state.revision = (Number.isSafeInteger(state.revision) ? state.revision : 0) + 1;
@@ -161,6 +191,7 @@ function persist() {
     storage.setItem(STORE_KEY, raw);
     persisted = raw;
     persistedRevision = state.revision;
+    unlockedWrite = !dataLocked;
   } catch {
     memOnly = true;
   }
@@ -172,7 +203,7 @@ export function save({quiet = false} = {}) {
     const current = edited === state && !syncLatest();
     if (current) persist();
     if (seq && seq === writeSeq) writeJson('sessionStorage', PENDING, null);
-    if (!current && !quiet) globalThis.window?.dispatchEvent(new Event('stalesave'));
+    if (!current) staleSave();
     return current;
   });
 }
