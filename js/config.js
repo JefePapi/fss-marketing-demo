@@ -5,6 +5,13 @@ export const STORE_KEY = 'mktdemo.v1';
 // SAMPLE RULE: the agency sets the real lead time. 60 calendar days before the event.
 export const LEAD_DAYS = 60;
 
+// A form choice only. Activity IDs are slugs and cannot contain underscores.
+export const OUTSIDE = '_outside';
+export const isOutside = e => e.facilityId === OUTSIDE;
+export const OUTSIDE_SECTION = 'Outside';
+export const ORG_MAX_LENGTH = 80;
+export const cleanOrganization = value => String(value ?? '').replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '').trim();
+
 export const TEAMS = { design: 'Design', flash: 'Flash', sponsorship: 'Sponsorship', web: 'Web' };
 
 // Today's site has one form layout per team; used for the "old way" contrast.
@@ -47,7 +54,7 @@ export const MANAGERS = [
 export const facility = id => live.find(f => f.id === id) || { id, name: 'Unknown facility', section: '' };
 export const eventArea = e => facility(e.facilityId).areas?.find(a=>a.id===e.areaId);
 export const eventAreaName = e => eventArea(e)?.name || e.areaName || '';
-export const eventFacilityName = e => [facility(e.facilityId).name,eventAreaName(e)].filter(Boolean).join(' — ');
+export const eventFacilityName = e => isOutside(e) ? e.org || 'Outside customer' : [facility(e.facilityId).name,eventAreaName(e)].filter(Boolean).join(' — ');
 
 // Fake staff.
 export const STAFF = [

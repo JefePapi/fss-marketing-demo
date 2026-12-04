@@ -4,13 +4,11 @@ import { THEMES, currentTheme, setTheme, initTheme, themeStepArt, themeBrand } f
 import { initFeedbackControls } from './feedback-controls.js';
 import { STAFF, MANAGERS, staffName } from './config.js';
 import * as store from './store.js';
-import { otherView } from './views/other.js';
 import { homeView } from './views/home.js';
 import { requestView, dropDraft } from './views/request.js';
 import { sentView } from './views/sent.js';
 import { statusView } from './views/status.js';
 import { staffQueue } from './views/staff-queue.js';
-import { calendarView } from './views/calendar.js';
 
 import { activitiesView, managerView } from './views/activities.js';
 import { dropActivityDraft } from './views/activity-edit.js';
@@ -27,8 +25,16 @@ window.addEventListener('scroll', () => {
 
 let staffRequestView;
 
+function lazyView(load, name) {
+  let view;
+  return ctx => view ? view(ctx) : load().then(module => {
+    view = module[name];
+    if (activeContext === ctx) return view(ctx);
+  });
+}
+
 const VIEWS = {
-  '': homeView, other: otherView, request: requestView, sent: sentView, status: statusView,
+  '': homeView, other: lazyView(() => import('./lazy/other.js'), 'otherView'), request: requestView, sent: sentView, status: statusView,
   activities: activitiesView, manager: managerView,
   about: ctx => import('./lazy/about.js').then(m => m.aboutView(ctx)),
   staff: ctx => {
@@ -47,7 +53,7 @@ const VIEWS = {
         });
     }
   },
-  calendar: calendarView,
+  calendar: lazyView(() => import('./lazy/calendar.js'), 'calendarView'),
 };
 const $ = id => document.getElementById(id);
 const root = document.documentElement;
@@ -116,7 +122,7 @@ async function render(opts = {}) {
   ctx.actor={name:manager?.name || staffName(ctx.actingAs),role:manager?'manager':'marketing'};
   const path = ctx.parts.join('/'), same = path === lastPath;
   const focusId = same && document.activeElement ? document.activeElement.id : '';
-  if (!same) closeSheet();
+  if (!same) { store.sync(); closeSheet(); }
   const areaEditor = name === 'activities' && parts[2] === 'areas' &&
     (parts[3] === 'new' || parts[4] === 'edit');
   if (!path.includes('/edit/') && path !== 'activities/new' && !areaEditor) dropActivityDraft();
@@ -136,7 +142,7 @@ async function render(opts = {}) {
     catch { view = h('button', {class:'btn', onclick:() => render()}, 'Page could not load. Try again'); }
     if (activeContext !== ctx) return;
   }
-  app.replaceChildren(view);
+  if (app.firstElementChild !== view) app.replaceChildren(view);
 
   if (!same || opts.top) {
     window.scrollTo(0, 0);
@@ -193,6 +199,12 @@ store.init();
 initFeedbackControls();
 $('pause-motion').addEventListener('click', () => { store.pref('still', !store.pref('still')); drawMotion(); });
 drawMotion();
+window.addEventListener('storage', event => {
+  if (store.flagExternalSave(event) && parse().parts[0] === 'calendar') {
+    store.sync();
+    render();
+  }
+});
 window.addEventListener('hashchange', () => render());
 render();
 initTheme();

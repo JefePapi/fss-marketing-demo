@@ -27,7 +27,7 @@ function designPicker() {
 }
 
 const shortcuts = [
-  ['other','start-other',"Something that isn't an event",'A website change or a Flash magazine notice.'],
+  ['other','start-other',"Something that isn't an event",'A website change, Flash magazine notice, or printing or design.'],
   ['activities','go-activities','Hours and info','Activity hours, closures and contact details (sample).'],
   ['status','go-status','Check on a request','Use your request number.'],
   ['calendar','go-calendar','See the calendar','The rolling 12 months.'],
@@ -59,6 +59,19 @@ export function homeView(ctx) {
   // Night Wall puts the status shortcut next to its primary action.
   const statusInHero = !Array.isArray(hero) && hero.querySelector('#go-status');
   const links = shortcuts.filter(([route]) => route !== 'status' || !statusInHero);
+  const outside = h('p', {id:'outside-note', class:'sub'}, 'Not part of FSS? Use the same form and choose Outside organization.');
+  if (Array.isArray(hero)) hero.push(outside);
+  else {
+    const start = hero.querySelector('#start-request');
+    const missionHero = start.closest('.hero.hud');
+    if (missionHero) {
+      const entry = h('div', {class:'home-request'});
+      missionHero.replaceWith(entry);
+      entry.append(missionHero, outside);
+    } else {
+      (start.closest('.hero-actions') || start).after(outside);
+    }
+  }
   return page(hero, designPicker(),
     h('div', {class:'home-lower'},
       h('section', {class:'home-links destinations'},

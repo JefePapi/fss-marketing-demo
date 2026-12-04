@@ -1,6 +1,6 @@
 // Requester's view: look up a number, see each team's status, send a message.
 import { h, page, field, input, textarea, pill, facts, toast } from '../ui.js';
-import { TEAMS, svc, staffName, JOB_STATUS_REQ, OVERALL_REQ, eventFacilityName, CAL_STATUS } from '../config.js';
+import { TEAMS, svc, staffName, JOB_STATUS_REQ, OVERALL_REQ, eventFacilityName, CAL_STATUS, isOutside } from '../config.js';
 import { overallStatus, teamsOf, dateText, timeText, fmtStamp } from '../model.js';
 import * as store from '../store.js';
 import { notFound } from './home.js';
@@ -47,7 +47,7 @@ export function statusView(ctx) {
           if (!msg.trim() && !files.length) return;
           req.thread.push({ at: new Date().toISOString(), author: req.requester.name, role: 'requester', kind: 'reply', text: msg.trim(), files:[...files] });
           for(const j of req.jobs) if(j.status === 'waiting') setLaneStatus(j, 'inprogress');
-          history(req,'Requester replied'); req.newReply=true;
+          history(req,'Requester replied','System',waiting.length > 0); req.newReply=true;
           requesterReplyEmail(req); files=[];
           msg = ''; store.save(); ctx.refresh();
           if (waiting.length) toast('Sent. Marketing has your answer.');
@@ -69,7 +69,7 @@ export function statusView(ctx) {
       }),
       composer),
     h('div', { class: 'surface' }, facts([
-      ['Day', req.kind === 'other' ? 'No event' : dateText(e)], ['Time', req.kind === 'other' ? '' : timeText(e)], ['Where', e.where], ['Facility', req.kind === 'other' ? '' : eventFacilityName(e)], ['Cost', e.cost],
+      ['Day', req.kind === 'other' ? 'No event' : dateText(e)], ['Time', req.kind === 'other' ? '' : timeText(e)], ['Where', e.where], [isOutside(e) ? 'Organization' : 'Facility', req.kind === 'other' && !isOutside(e) ? '' : eventFacilityName(e)], ['Cost', e.cost],
       ['Contact', `${req.requester.name} — ${req.requester.email}`], ['Calendar', req.kind === 'other' ? '' : CAL_STATUS[req.calendar.status]], ['Cc',(req.cc || []).join(', ')],
     ])),
     h('section',{class:'surface',id:'status-details'},h('h2',null,'What you sent'),h('p',null,e.description),attachments(req.files)),
@@ -96,11 +96,11 @@ export function statusView(ctx) {
       !waiting.length && composer),
     h('section',{class:'surface stack'},
       h('button',{id:'print-request',class:'btn',type:'button',onclick:()=>window.print()},'Print request'),
-      req.withdrawn ? h('button',{id:'reopen',class:'btn',type:'button',onclick:()=>{const s=req.withdrawn.snapshot;for(const j of req.jobs){const old=s.jobs.find(x=>x.id===j.id);if(old) { setLaneStatus(j, old.status); Object.assign(j,old); }}Object.assign(req.calendar,s.calendar);delete req.withdrawn;history(req,'Reopened by requester');store.save();ctx.refresh();}},'Reopen request')
+      req.withdrawn ? h('button',{id:'reopen',class:'btn',type:'button',onclick:()=>{const s=req.withdrawn.snapshot;for(const j of req.jobs){const old=s.jobs.find(x=>x.id===j.id);if(old) { setLaneStatus(j, old.status); Object.assign(j,old); }}Object.assign(req.calendar,s.calendar);delete req.withdrawn;history(req,'Reopened by requester','System',true);store.save();ctx.refresh();}},'Reopen request')
       : h('button',{id:'withdraw-open',class:'btn',type:'button',onclick:()=>{withdrawing=true;ctx.refresh();}},'I no longer need this'),
       !req.withdrawn && withdrawing && h('div',{class:'stack'},field('withdraw-reason','Reason (optional)',textarea('withdraw-reason','',null)),h('button',{id:'withdraw-confirm',class:'btn',type:'button',onclick:()=>{
         const reason=document.getElementById('withdraw-reason').value.trim(); req.withdrawn={at:new Date().toISOString(),reason,snapshot:{jobs:req.jobs.map(j=>({id:j.id,status:j.status,declineReason:j.declineReason || ''})),calendar:{status:req.calendar.status,cancelReason:req.calendar.cancelReason || ''}}};
-        req.jobs.filter(openLane).forEach(j=>{setLaneStatus(j, 'declined');j.declineReason='Withdrawn by requester';}); req.calendar.status='cancelled';req.calendar.cancelReason=reason || 'Withdrawn by requester';history(req,'Withdrawn by requester: '+reason);requesterEmail(req,'withdrawn');withdrawing=false;store.save();ctx.refresh();
+        req.jobs.filter(openLane).forEach(j=>{setLaneStatus(j, 'declined');j.declineReason='Withdrawn by requester';}); req.calendar.status='cancelled';req.calendar.cancelReason=reason || 'Withdrawn by requester';history(req,'Withdrawn by requester: '+reason,'System',true);requesterEmail(req,'withdrawn');withdrawing=false;store.save();ctx.refresh();
       }},'Close this request'))),
     h('p', { class: 'note onglass' }, 'Receipt does not promise funding or a magazine slot.'));
 }

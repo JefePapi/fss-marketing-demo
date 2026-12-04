@@ -109,6 +109,7 @@ details[open]>summary::after {transform:rotate(90deg)}
 .hero h1 {font-size:clamp(2.75rem,5.2vw,5.25rem);letter-spacing:-.067em;line-height:.95;font-weight:760;margin:16px 0}
 .hero h1 em {display:block;color:#d7f2ff;font-weight:720}
 .hero .lede {max-width:40ch;color:#d5e1ee}
+.hero #outside-note {color:#d5e1ee}
 #start-request {background:#2458d7;color:#fff;border:1px solid #86aaff;border-radius:10px;padding:12px 20px;gap:22px;margin-top:22px;box-shadow:inset 0 1px #7194ea,0 3px 0 #103581;font-size:1.05rem}
 #start-request svg {transition:transform 120ms}
 .hero-art,.step-art {overflow:hidden;position:relative;background-color:#102843;background-image:linear-gradient(#a6cbff0b 1px,transparent 1px),linear-gradient(90deg,#a6cbff0b 1px,transparent 1px);background-size:36px 36px}

@@ -1,5 +1,5 @@
 // Export builders. Row building and the CSV/XLS/ICS strings are pure; only download() touches the page.
-import { HEADERS, EXTRA_HEADERS, SHEET_TITLE, CAL_STATUS, AF_CONNECT, TEAMS, OVERALL, staffName, eventFacilityName, eventAreaName } from './config.js';
+import { HEADERS, EXTRA_HEADERS, SHEET_TITLE, CAL_STATUS, AF_CONNECT, TEAMS, OVERALL, staffName, eventFacilityName, eventAreaName, isOutside } from './config.js';
 import { calendarEvents, parseYmd, ymd, addDays, daysInMonth, MONTHS, DAYS, overallStatus } from './model.js';
 
 const COLS = HEADERS.length + EXTRA_HEADERS.length;
@@ -122,5 +122,5 @@ export function download(name, mime, text) {
 
 export function requestRows(requests) {
   const headers=['Request #','Title','Kind','Facility','Event date','Requester','Email','Cc','Priority','Overall status',...Object.values(TEAMS).flatMap(t=>[t+' status',t+' owner',t+' due'])];
-  return [{cells:headers},...requests.map(r=>({cells:[r.id,r.event.title,r.kind || 'event',r.kind==='other'?'':eventFacilityName(r.event),r.event.date,r.requester.name,r.requester.email,(r.cc || []).join(', '),r.priority || 'medium',OVERALL[overallStatus(r)],...Object.keys(TEAMS).flatMap(t=>{const jobs=r.jobs.filter(j=>j.team===t);return [jobs.map(j=>j.status).join('; '),jobs.map(j=>staffName(j.owner)).join('; '),jobs.map(j=>j.due || '').join('; ')];})]}))];
+  return [{cells:headers},...requests.map(r=>({cells:[r.id,r.event.title,r.kind || 'event',r.kind==='other'&&!isOutside(r.event)?'':eventFacilityName(r.event),r.event.date,r.requester.name,r.requester.email,(r.cc || []).join(', '),r.priority || 'medium',OVERALL[overallStatus(r)],...Object.keys(TEAMS).flatMap(t=>{const jobs=r.jobs.filter(j=>j.team===t);return [jobs.map(j=>j.status).join('; '),jobs.map(j=>staffName(j.owner)).join('; '),jobs.map(j=>j.due || '').join('; ')];})]}))];
 }
