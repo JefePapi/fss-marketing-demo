@@ -30,9 +30,10 @@ export function otherView(ctx) {
       ev.target.disabled=true;
       const at=new Date().toISOString();
       const details=d.kind==='web' ? {url:d.url,old:d.old,new:d.new} : d.kind==='print' ? jobDetails('print',d) : {flashSection:defaultFlash('')};
-      const req=await store.withDataLock(() => store.add({kind:'other',submittedAt:at,requester:{name:d.name,email:d.email,phone:d.phone},cc:[],files:[...d.files],outbox:[],priority:'medium',
+      const request={kind:'other',submittedAt:at,requester:{name:d.name,email:d.email,phone:d.phone},cc:[],files:[...d.files],outbox:[],priority:'medium',
         event:{title:d.title,description:d.text,facilityId:org ? OUTSIDE : '',...(org && {org}),section:'',date:'',where:'',cost:''},calendar:{status:'notconfirmed'},
-        jobs:[newJob(d.kind,1,details,d.kind==='print' ? d.inHand : '')],thread:[],log:[{at,who:'System',text:'Request received'}]}, ctx.now, received));
+        jobs:[newJob(d.kind,1,details,d.kind==='print' ? d.inHand : '')],thread:[],log:[{at,who:'System',text:'Request received'}]};
+      const req=await store.withDataLock(() => store.add(request, ctx.now, received));
       d=null;ctx.go('#/sent/'+req.id);
     }},'Send request')));
 }

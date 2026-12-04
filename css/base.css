@@ -186,7 +186,7 @@ html:not([data-theme=current]) [data-test=area-today][data-open="1"] { color:var
   .site-head,.foot-links,.atmo,#trial-bar,#stale-note,.sheet-wrap,nav,button,form,input,textarea,select,
   #app :is(.btn,.tabs,.request-tools,.file-picker,.field:has(input,textarea,select)),
   #app :is(#filters,#download-menu,#share-box,#email-log,#activity-card,#see-as-requester,#open-calendar),
-  #app label:has(input),#history summary::marker { display:none!important }
+  #app label:has(input) { display:none!important }
   #app .print-fact { display:block }
   #app :is(.lane,.laneline,.thread li,.log li,.print-fact) { break-inside:avoid }
   #app .lanes { display:block }

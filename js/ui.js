@@ -75,10 +75,12 @@ export function closeConfirmation() {
   if (document.getElementById('confirm-yes')) closeSheet();
 }
 export function preserveViewPosition() {
-  const { id, selectionStart, selectionEnd, selectionDirection } = document.activeElement || {};
+  const { id, dataset, selectionStart, selectionEnd, selectionDirection } = document.activeElement || {};
+  const request = dataset?.request;
+  const selector = request && `[data-test="${CSS.escape(dataset.test)}"][data-request="${CSS.escape(request)}"]`;
   const { scrollX, scrollY } = window;
   return () => {
-    const target = id && document.getElementById(id);
+    const target = id ? document.getElementById(id) : selector && document.querySelector(selector);
     if (target) {
       target.focus({preventScroll:true});
       if (selectionStart != null) target.setSelectionRange?.(selectionStart, selectionEnd, selectionDirection);

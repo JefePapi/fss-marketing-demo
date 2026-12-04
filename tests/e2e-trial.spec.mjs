@@ -385,3 +385,42 @@ test('print media keeps the summary and demo labels in five designs', async ({pa
     }
   }
 });
+
+test('background staff views refresh without writing and a returning tab checks the saved revision', async ({page:staff, context}) => {
+  const returning = await context.newPage();
+  for (const page of [staff, returning]) {
+    await page.addInitScript(() => { document.hasFocus = () => false; });
+  }
+  await returning.addInitScript(() => {
+    window.addEventListener('storage', event => event.stopImmediatePropagation(), true);
+  });
+  await staff.goto('./#/staff');
+  const id = await firstSample(staff);
+  await staff.goto('./#/staff/' + id);
+  const target = await staff.evaluate(key => JSON.parse(localStorage.getItem(key)).requests[1].id, STORE_KEY);
+  await at(staff, 'merge-into').fill(target);
+  await at(staff, 'merge-go').click();
+  await expect(at(staff, 'confirm-yes')).toBeVisible();
+
+  await returning.goto('./#/staff/' + id);
+  const requester = await context.newPage();
+  await requester.goto('./#/status/' + id);
+  const revision = () => requester.evaluate(key => JSON.parse(localStorage.getItem(key)).revision, STORE_KEY);
+  const before = await revision();
+  await at(requester, 'status-message').fill('Sample reply from another window');
+  await at(requester, 'status-send').click();
+  await expect(at(staff, 'confirm-yes')).toHaveCount(0);
+  await expect(at(staff, 'thread')).toContainText('Sample reply from another window');
+  await returning.evaluate(() => {
+    Object.defineProperty(document, 'hidden', {configurable:true, value:false});
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect(at(returning, 'thread')).toContainText('Sample reply from another window');
+  expect(await revision()).toBe(before + 1);
+  expect((await requestData(requester, id)).newReply).toBe(true);
+  await returning.evaluate(() => {
+    document.hasFocus = () => true;
+    window.dispatchEvent(new Event('focus'));
+  });
+  await expect.poll(async () => (await requestData(requester, id)).newReply).toBe(false);
+});

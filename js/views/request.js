@@ -329,14 +329,16 @@ export function requestView(ctx) {
     const jobs = d.calOnly ? [] : SERVICES.filter(s => d.services.includes(s.id)).map((s, i) => newJob(s.id, i + 1, jobDetails(s.id, d), s.id === 'print' ? d.inHand : ''));
     const at = ctx.now.toISOString();
     const openedBy = d.bystaff && ctx.staff ? staffName(ctx.actingAs) : null;
-    const req = await store.withDataLock(() => store.add({
+    const request = {
       kind: 'event', cc: ccList(d.cc), files: [...d.files], priority:'medium', openedBy, outbox: [],
       submittedAt: at, late: leadTime(d.date, today).late,
       requester: { name: d.name.trim(), email: d.email.trim(), ...(d.phone.trim() ? { phone: d.phone.trim() } : {}) },
       event: eventFromDraft(d), calendar: { status: 'notconfirmed', cancelReason: '', type: '', notes: '' },
       jobs, thread: [], log: [{ at, who: 'System', text: openedBy ? 'Sent in by staff (' + openedBy + ')' : 'Request received' }],
-    }, ctx.now, received));
-    store.pref('contact',d.remember ? {name:d.name,email:d.email,phone:d.phone,cc:d.cc} : null);
+    };
+    const contact = d.remember ? {name:d.name,email:d.email,phone:d.phone,cc:d.cc} : null;
+    const req = await store.withDataLock(() => store.add(request, ctx.now, received));
+    store.pref('contact',contact);
     d = null; errs = {}; store.clearDraft();
     ctx.go('#/sent/' + req.id);
   };
