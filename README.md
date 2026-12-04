@@ -1013,3 +1013,25 @@ Totals **13 PASS, 0 FAIL, 2 N/A**.
 | Real email delivery | N/A | Request email uses the local simulated email log. |
 
 Totals **13 PASS, 0 FAIL, 2 N/A**.
+
+### Security checklist for MSB-13 PR C (backlog #22)
+
+| Check | Result | Evidence |
+|---|---|---|
+| Login and permission guards | PASS | Existing staff, manager and read-only route checks are preserved. The caller checkbox still requires Marketing. The mailbox uses the existing local demo roles. |
+| Packages | PASS | The package manifest and lockfile match main. Tests use the lockfile-pinned Playwright copy and existing browser binaries. |
+| Dependency audit | PASS | Full and production-only registry audits reported zero vulnerabilities. |
+| Secrets and sample data | PASS | Tests and reference images use sample records and example.com addresses. The mailbox carries the existing demo messages. |
+| Outbound data | PASS | Tab refresh and unread state use browser storage. The mailbox and print views run locally. Feedback keeps the existing Turnstile and relay path. |
+| Typed text | PASS | The mailbox, messages and print summaries render with `h()`. The mailbox browser test checks literal markup. Feedback capture refuses the mailbox route. |
+| Spreadsheet formula neutralization | PASS | Formula-like organization names receive an apostrophe in CSV and XLS Notes. Other export columns match main. |
+| File formats | PASS | Tests cover JSON snapshot rejection, legacy state, byte-identical sample CSV/XLS/ICS, fixed headers and the outside prefix. Source syntax, UTF-8, PNG and printed PDF checks pass. |
+| CSP, CORS and Turnstile | PASS | Both HTML entry points and all files under `relay/` match the baseline byte for byte. |
+| Artwork and official marks | PASS | The five designs retain their existing artwork. The refreshed test PNGs show the new strip on sample screens. |
+| Search indexing | PASS | The HTML noindex directives and robots.txt match the baseline. |
+| Demo labels and hooks | PASS | Browser checks cover the shell, stable hooks, 44 px role switch, read-only calendar and printed banner and footer. |
+| Browser data and Reset | PASS | Roles and drafts stay per tab. Web Locks serialize shared writes where available, and the saved revision is checked before a write. Rejected snapshots retain the last good state. Reset still restores the samples, clears local files and feedback, and updates other tabs. |
+| Production data | N/A | Production inspection read the public module and GitHub refs. |
+| Real email delivery | N/A | The mailbox and Email log display simulated messages in this browser. |
+
+Totals **13 PASS, 0 FAIL, 2 N/A**.

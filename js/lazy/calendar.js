@@ -150,8 +150,7 @@ export function calendarView(ctx) {
       const date = `${ym}-${String(d).padStart(2, '0')}`;
       if (hol[date]) rows.push(h('p', { class: 'holrow' }, h('strong', null, fmtDay(date)), ' ', hol[date]));
       for (const ev of byDate[date] || []) rows.push(rowButton(ev, 'ev'),
-        h('p', {class:'print-fact'}, fmtDay(ev.date) + ' · ' + shortTime(ev) + ' · ',
-          h('strong', null, ev.title), ' · ' + ev.where + ' · ' + CAL_STATUS[ev.status]));
+        h('p', {class:'print-fact'}, [fmtDay(ev.date), shortTime(ev), ev.title, ev.where, CAL_STATUS[ev.status]].join(' · ')));
     }
     return h('section', { class: 'month-block stack', id: 'mon-' + ym, 'data-test': 'list-month' },
       h('h3', { class: 'month-banner' }, fmtMonth(ym)), rows.length ? rows : h('p', { class: 'sub' }, 'No events.'));
