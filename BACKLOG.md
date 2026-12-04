@@ -596,6 +596,12 @@ Shared storage with backup and restore comes first in that phase. Calendar
 CSV/XLS/ICS organization and Outside labeling, and stale-tab overwrites,
 are also Phase 2 items.
 
+## 22. MSB-13 PR C — end-to-end demo trial
+
+- Base `ada60006bb67c874e5e10249e637e789be6e3765` contains the #7 and #8 squash merges. The public Pages store module matched this base byte for byte.
+- Build in order: cross-window updates, role strip, demo mailbox, outside organization in calendar exports, staff request for a caller, print layout. Cover n4, n5, n7, n9 and n10.
+- Merged-main baseline: 92 unit, 90 relay, 598 parity with 5 skips, 69 standalone Firefox. All 43 JavaScript files passed syntax checks. Initial bytes by design: Night Wall 191,434, Night Wall Light 193,222, Mission Control 191,599, Ribbon Glass 191,190, Current 191,505.
+
 ## Parking lot
 - Pointer-following light on glass cards (cut per the plan's cut order).
 - Real shared storage so every visitor sees the same calendar (needs a hosting answer).
