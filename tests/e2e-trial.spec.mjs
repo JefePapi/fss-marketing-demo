@@ -479,7 +479,7 @@ test('Original Site staff jumps clear the sticky banner', async ({page}) => {
       await expect.poll(() => target.evaluate(node => {
         const {top, bottom, height} = node.getBoundingClientRect();
         const bannerBottom = document.querySelector('#demo-banner').getBoundingClientRect().bottom;
-        return height > 0 && top >= bannerBottom - 0.5 && bottom <= innerHeight;
+        return height > 0 && top >= bannerBottom && bottom <= innerHeight;
       }), `${label} is fully visible below the banner`).toBe(true);
       if (label === 'Reply') await expect(target).toBeFocused();
     });

@@ -67,7 +67,7 @@ previews are outside the code budget. See [the #10 verification record](SWITCHER
 | Mission Control | 203,033 | +150 |
 | Ribbon Glass | 202,624 | +150 |
 | Current (liquid glass) | 202,939 | +150 |
-| Original Site | 185,843 | New |
+| Original Site | 185,831 | New |
 
 PR #11 round 2. The final run recorded 101 unit, 90 relay, 804 Playwright passes with 5 skips, and 83 Firefox passes.
 

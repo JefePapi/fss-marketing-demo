@@ -746,7 +746,7 @@ Peak initial size is 204,656 bytes in Night Wall Light.
 | Mission Control | 203,033 |
 | Ribbon Glass | 202,624 |
 | Current | 202,939 |
-| Original Site | 185,843 |
+| Original Site | 185,831 |
 
 Refreshed the two desktop Night Wall Home references for Guide wording and
 the Original Site picker thumbnail after the D rebase. Capture checks use

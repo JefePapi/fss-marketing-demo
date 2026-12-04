@@ -32,8 +32,8 @@ fieldset { border:0; min-width:0 }
 .atmo { display:none }
 
 .demo-banner { position:sticky; top:0; z-index:30 }
-/* The banner is 44px of controls, 4px of padding and a 1px border. */
-:is(#request-files,#lanes,#collaborators,#thread-text,#merge-into,#history) { scroll-margin-top:49px }
+/* Clear the 49px banner, plus 1px for scroll rounding. */
+:is(#request-files,#lanes,#collaborators,#thread-text,#merge-into,#history) { scroll-margin-top:50px }
 #demo-banner { background:#ffeeb8; color:#4a3200; border-bottom:1px solid #9a7415 }
 #theme-select { min-height:44px }
 .site-head {
