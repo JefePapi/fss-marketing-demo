@@ -9,7 +9,6 @@ import { homeView } from './views/home.js';
 import { requestView, dropDraft } from './views/request.js';
 import { sentView } from './views/sent.js';
 import { statusView } from './views/status.js';
-import { staffQueue } from './views/staff-queue.js';
 
 import { activitiesView, managerView } from './views/activities.js';
 import { dropActivityDraft } from './views/activity-edit.js';
@@ -25,6 +24,7 @@ window.addEventListener('scroll', () => {
 }, { passive: true });
 
 let staffRequestView;
+const staffQueue = lazyView(() => import('./lazy/staff-queue.js'), 'staffQueue');
 
 function lazyView(load, name) {
   let view;
