@@ -81,7 +81,7 @@ for (const theme of ['current', 'a', 'a-light', 'b', 'c']) {
         const tools = ['go-emails', 'go-notices', 'go-reports', 'go-feedback', 'export-requests'].map(id => rect(document.getElementById(id)));
         const parent = rect(toolbar);
         const csv = tools.at(-1);
-        const fields = ['queue-status', 'queue-priority', 'queue-search'].map(id => rect(document.getElementById(id)));
+        const fields = ['queue-status', 'queue-priority', 'queue-facility', 'queue-search'].map(id => rect(document.getElementById(id)));
         const tabs = [...document.querySelectorAll('.queue-tabs, .queue-tabs .tabs')];
         const chipsFit = group => [...group.children].every((chip, i, chips) => {
           const a = rect(chip);
@@ -100,6 +100,8 @@ for (const theme of ['current', 'a', 'a-light', 'b', 'c']) {
           tabOverflow: Math.max(...tabs.map(el => el.scrollWidth - el.clientWidth)),
           labelTops: [...document.querySelectorAll('.queue-fields label')].map(label => rect(label).top),
           fieldTops: fields.map(box => box.top),
+          fieldColumns: fields.map(box => box.left),
+          fieldsFit: fields.every(box => box.left >= 0 && box.right <= innerWidth),
           chipsFit: [...document.querySelectorAll('.qstatus, .qlanes')].every(chipsFit),
         };
       });
@@ -107,14 +109,19 @@ for (const theme of ['current', 'a', 'a-light', 'b', 'c']) {
       expect(layout.csvFits, at).toBe(true);
       expect(layout.tabOverflow, at).toBeLessThanOrEqual(1);
       expect(layout.chipsFit, at).toBe(true);
+      expect(layout.fieldsFit, at).toBe(true);
       if (width >= 900) {
         expect(Math.min(...layout.gaps), at).toBeGreaterThanOrEqual(8);
         expect(Math.max(...layout.centers) - Math.min(...layout.centers), at).toBeLessThanOrEqual(1);
         expect(Math.max(...layout.labelTops) - Math.min(...layout.labelTops), at).toBeLessThanOrEqual(4);
         expect(Math.max(...layout.fieldTops) - Math.min(...layout.fieldTops), at).toBeLessThanOrEqual(4);
       } else {
-        expect(layout.fieldTops[1], at).toBeGreaterThan(layout.fieldTops[0]);
+        expect(layout.fieldTops[1], at).toBeCloseTo(layout.fieldTops[0], 0);
+        expect(layout.fieldTops[3], at).toBeCloseTo(layout.fieldTops[2], 0);
         expect(layout.fieldTops[2], at).toBeGreaterThan(layout.fieldTops[1]);
+        expect(layout.fieldColumns[1], at).toBeGreaterThan(layout.fieldColumns[0]);
+        expect(layout.fieldColumns[2], at).toBeCloseTo(layout.fieldColumns[0], 0);
+        expect(layout.fieldColumns[3], at).toBeCloseTo(layout.fieldColumns[1], 0);
       }
     }
   });

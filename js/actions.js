@@ -1,17 +1,32 @@
 import { STAFF } from './config.js';
 export const openLane = j => !['done','declined'].includes(j.status);
+export function setLaneStatus(job, status, now = new Date()) {
+  const wasOpen = openLane(job);
+  job.status = status;
+  if (openLane(job)) delete job.finishedAt;
+  else if (wasOpen) job.finishedAt = now.toISOString();
+}
 export const ccList = text => text.split(',').map(x => x.trim()).filter(Boolean);
 export const emailOK = text => /^\S+@\S+\.\S+$/.test(text);
 export const ccError = text => { const a = ccList(text); return a.length > 5 ? 'Use at most 5 email addresses.' : a.some(x => !emailOK(x)) ? 'Use emails like name@example.com, separated by commas.' : ''; };
 export const matchesEmail = (r,email) => [r.requester.email,...r.cc || []].some(x => x.toLowerCase() === email.trim().toLowerCase());
 export const history = (r,text,who='System') => r.log.push({at:new Date().toISOString(),who,text});
 const subjects = { received:'We received your request', 'opened-for-you':'Staff opened this request for you', 'staff-reply':'Marketing replied to your request', complete:'Your request is finished', 'new-work':'New work for your team', assigned:'Work assigned to you', 'requester-replied':'The requester replied', reminder:'Reminder about your work', resend:'Copy of your request receipt', withdrawn:'You closed this request' };
-export function email(r,trigger,to,cc=[]) {
-  (r.outbox ||= []).push({at:new Date().toISOString(),to:Array.isArray(to)?to:[to],cc,subject:`${r.id}: ${r.event.title} — ${subjects[trigger] || trigger}`,trigger});
+const requesterTriggers = new Set(['received', 'opened-for-you', 'staff-reply', 'complete', 'resend', 'withdrawn']);
+export const isRequesterEmail = entry => requesterTriggers.has(entry.trigger);
+export function email(r,trigger,to,cc=[],body='') {
+  (r.outbox ||= []).push({at:new Date().toISOString(),to:Array.isArray(to)?to:[to],cc,subject:`${r.id}: ${r.event.title} — ${subjects[trigger] || trigger}`,trigger,...(body && {body})});
 }
-export const requesterEmail = (r,trigger) => email(r,trigger,r.requester.email,r.cc || []);
-export const teamEmail = (r,j) => email(r,'new-work',STAFF.filter(p => p.team === j.team).map(p => p.id+'@example.com'));
-export const ownerEmail = (r,j,trigger='assigned') => { if(j.owner) email(r,trigger,j.owner+'@example.com'); };
+export const requesterEmail = (r,trigger,body) => email(r,trigger,r.requester.email,r.cc || [],body);
+function staffEmail(r, trigger, recipients) {
+  const ids = [...new Set([...recipients, ...(r.collaborators || [])])];
+  email(r, trigger, ids.map(id => id + '@example.com'));
+}
+export const teamEmail = (r,j) => staffEmail(r,'new-work',STAFF.filter(p => p.team === j.team).map(p => p.id));
+export const ownerEmail = (r,j,trigger='assigned') => { if(j.owner) staffEmail(r,trigger,[j.owner]); };
+export const requesterReplyEmail = r => staffEmail(r,'requester-replied',r.jobs.map(j=>j.owner).filter(Boolean));
+export const isMine = (request, lanes, person) =>
+  (request.collaborators || []).includes(person) || lanes.some(j => j.owner === person);
 export function received(r) {
   requesterEmail(r,r.openedBy ? 'opened-for-you' : 'received');
   r.jobs.forEach(j => teamEmail(r,j));
@@ -32,6 +47,7 @@ export function merge(source,target,requests) {
     jobIds.set(j.id,destination.id);
   }
   target.thread.push(...source.thread.map(t=>({...t,...(t.jobId ? {jobId:jobIds.get(t.jobId)} : {})})));
+  target.collaborators = [...new Set([...(target.collaborators || []), ...(source.collaborators || [])])];
   target.newReply=!!(target.newReply || source.newReply);
   (target.files ||= []).push(...source.files || []); (target.outbox ||= []).push(...source.outbox || []);
   const links = new Set([...(target.related || []),...(source.related || [])]); links.delete(source.id); links.delete(target.id); target.related = [...links];

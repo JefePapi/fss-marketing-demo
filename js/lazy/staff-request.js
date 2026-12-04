@@ -1,15 +1,16 @@
 // Staff view of one request: shared facts once, one lane per service, calendar card, thread, history.
-import { activityBrief, eventActivity } from './activities.js';
+import { activityBrief, eventActivity } from '../views/activities.js';
 import { hoursChangedSince } from '../hours.js';
 import { h, page, field, input, textarea, select, pill, facts } from '../ui.js';
-import { TEAMS, SERVICES, svc, STAFF, staffName, JOB_STATUS, OVERALL, CAL_STATUS, EVENT_TYPES, AF_CONNECT, facility, eventFacilityName, eventAreaName } from '../config.js';
-import { overallStatus, heskTicketCount, teamsOf, dateText, militaryTimeText as timeText, fmtDate, fmtStamp, detailLines, newJob, ymd } from '../model.js';
+import { LEAD_DAYS, TEAMS, SERVICES, svc, STAFF, staffName, JOB_STATUS, OVERALL, CAL_STATUS, EVENT_TYPES, AF_CONNECT, facility, eventFacilityName, eventAreaName } from '../config.js';
+import { overallStatus, heskTicketCount, teamsOf, dateText, militaryTimeText as timeText, fmtDate, fmtStamp, detailLines, newJob, ymd, submittedLeadTime } from '../model.js';
 import * as store from '../store.js';
-import { notFound } from './home.js';
-import { eventFields, validateEvent, eventFromDraft, draftFromEvent, oldWayText } from './request.js';
+import { notFound } from '../views/home.js';
+import { eventFields, validateEvent, eventFromDraft, draftFromEvent, oldWayText } from '../views/request.js';
 
 import { attachments, filePicker, filesPending } from '../files.js';
-import { resolve, merge, ccList, ccError, emailOK, requesterEmail, teamEmail, ownerEmail, autoOwner, openLane, flashSections, defaultFlash } from '../actions.js';
+import { emailOpen } from '../email-open.js';
+import { isRequesterEmail, resolve, merge, ccList, ccError, emailOK, requesterEmail, teamEmail, ownerEmail, autoOwner, openLane, setLaneStatus, flashSections, defaultFlash } from '../actions.js';
 import { confirmSheet, copyText } from '../ui.js';
 let ui = {};
 
@@ -17,7 +18,7 @@ export function staffRequest(ctx) {
   const req = resolve(store.requests(),ctx.parts[1]);
   if (!req) return notFound(ctx.parts[1], '#/staff/' + store.exampleId());
   if(req.newReply) {req.newReply=false;store.save();}
-  if (ui.id !== req.id) ui = { id: req.id, editing: false, draft: null, errs: {}, chip: false, cancel: null, msg: '', files:[], noemail:false, contact:null, about: '', add: '' };
+  if (ui.id !== req.id) ui = { id: req.id, editing: false, draft: null, errs: {}, chip: false, cancel: null, msg: '', files:[], noemail:false, needsAnswer:false, contact:null, about: '', add: '' };
   const who = staffName(ctx.actingAs), today = ymd(ctx.now), e = req.event, cal = req.calendar;
   const log = text => req.log.push({ at: new Date().toISOString(), who, text });
   const commit = () => { store.save(); ctx.refresh(); };
@@ -40,9 +41,16 @@ export function staffRequest(ctx) {
     next.actualAttendance = e.actualAttendance;
     if (next.facilityId === e.facilityId) next.section = e.section; // keep a hand-edited section code
     for (const k of Object.keys(FIELD_NAMES)) if (next[k] !== e[k]) log(`${FIELD_NAMES[k]} changed from ${show(k, e[k])} to ${show(k, next[k])}`);
+    if (req.kind !== 'other' && next.date !== e.date) {
+      const timing = submittedLeadTime(next.date, req.submittedAt);
+      if (!timing.past) req.late = timing.late;
+      const leadResult = timing.past ? 'Event before submission' : req.late ? 'Late request' : 'On time';
+      log('Lead time rechecked: ' + leadResult);
+    }
     req.event = next; ui.editing = false; ui.draft = null;
     commit();
   };
+  const leadDays = req.kind !== 'other' && submittedLeadTime(e.date, req.submittedAt).days;
   const factsCard = ui.editing
     ? h('form', { class: 'surface stack', id: 'facts-form', novalidate: true, onsubmit: ev => ev.preventDefault() },
       h('h2', null, 'Edit facts'),
@@ -62,16 +70,21 @@ export function staffRequest(ctx) {
         ['Requester', `${req.requester.name} — ${req.requester.email}${req.requester.phone ? ' — ' + req.requester.phone : ''}`],
         ['Cc',(req.cc || []).join(', ')], ['Sent in by staff',req.openedBy ? '('+req.openedBy+')' : ''],
         ['Sent in', fmtStamp(req.submittedAt)],
-      ]));
+      ]),
+      req.kind !== 'other' && h('p', {id:'lead-fact', class:'sub'},
+        'Sent ' + Math.abs(leadDays) + (Math.abs(leadDays) === 1 ? ' day ' : ' days ') +
+        (leadDays < 0 ? 'after' : 'before') + ' the event. Sample rule: ' + LEAD_DAYS + '.'));
 
   // Lanes: one per service, each with its own status, owner and due date.
+  const yours = j => j.owner === ctx.actingAs;
+  const actingTeam = STAFF.find(person => person.id === ctx.actingAs).team;
   const lane = j => {
     const s = svc(j.service), details = detailLines(j, req);
-    return h('section', { class: 'card stack lane', id: 'lane-' + j.id, 'data-test': 'lane', 'data-service': j.service },
-      h('div', null, h('h3', null, s.short), h('p', { class: 'sub' }, TEAMS[j.team] + ' team'), pill(j.status, JOB_STATUS[j.status])),
+    return h('section', { class: 'card stack lane', id: 'lane-' + j.id, 'data-test': 'lane', 'data-service': j.service, 'data-mine': yours(j) ? '1' : null },
+      h('div', null, h('h3', null, s.short), h('p', { class: 'sub' }, TEAMS[j.team] + ' team'), pill(j.status, JOB_STATUS[j.status]), yours(j) && pill('mine', 'Yours')),
       field('lane-status-' + j.id, 'Status', select('lane-status-' + j.id, Object.entries(JOB_STATUS), j.status, ev => {
         log(`${s.short}: status changed from ${JOB_STATUS[j.status]} to ${JOB_STATUS[ev.target.value]}`);
-        const completeBefore = req.jobs.every(x=>!openLane(x)); j.status = ev.target.value;
+        const completeBefore = req.jobs.every(x=>!openLane(x)); setLaneStatus(j, ev.target.value);
         if(!completeBefore && req.jobs.every(x=>!openLane(x))) requesterEmail(req,'complete'); commit();
       }, { 'data-test': 'lane-status', 'data-service': j.service })),
       j.status === 'declined' && field('lane-reason-' + j.id, 'Why declined? (short reason)', input('lane-reason-' + j.id, 'text', j.declineReason || '', null, {
@@ -86,6 +99,14 @@ export function staffRequest(ctx) {
       })),
       (j.owner || openLane(j)) && h('div',{class:'row wrap'},
         j.due && j.due < today && openLane(j) && h('span',{'data-test':'overdue',class:'pill'},'Overdue'),
+        !j.owner && j.team === actingTeam && openLane(j) && h('button', {
+          type:'button', class:'btn', 'data-test':'lane-take', onclick:()=>{
+            j.owner = ctx.actingAs;
+            log(s.short + ': taken by ' + who);
+            ownerEmail(req, j);
+            commit();
+          },
+        }, 'Take it'),
         !j.owner && openLane(j) && h('button',{type:'button',class:'btn','data-test':'lane-autoassign',onclick:()=>{j.owner=autoOwner(store.requests(),j);log(s.short+': auto-assigned to '+staffName(j.owner));ownerEmail(req,j);commit();}},'Auto-assign'),
         j.owner && h('button',{type:'button',class:'btn','data-test':'lane-remind',onclick:()=>{ownerEmail(req,j,'reminder');log('Owner reminded');commit();}},'Remind owner')),
       j.service === 'flash' && field('lane-flashsection-'+j.id,'Flash section',select('lane-flashsection-'+j.id,flashSections.map(x=>[x,x]),j.details.flashSection || defaultFlash(e.facilityId),ev=>{j.details.flashSection=ev.target.value;log('Flash section changed to '+ev.target.value);commit();},{'data-test':'lane-flashsection'})),
@@ -145,13 +166,24 @@ export function staffRequest(ctx) {
     if(filesPending()) return;
     if (!ui.msg.trim() && !ui.files.length) return;
     req.thread.push({ at: new Date().toISOString(), author: who, role: 'staff', kind, ...(ui.about ? { jobId: ui.about } : {}), text: ui.msg.trim(),files:[...ui.files] });
-    if(kind==='reply' && !ui.noemail) requesterEmail(req,'staff-reply');
+    if (kind === 'reply') {
+      const job = req.jobs.find(j => j.id === ui.about);
+      if (ui.needsAnswer && job && job.status !== 'waiting') {
+        setLaneStatus(job, 'waiting');
+        log(svc(job.service).short + ': ' + JOB_STATUS.waiting);
+      }
+      if (!ui.noemail) requesterEmail(req, 'staff-reply', ui.msg.trim());
+      ui.needsAnswer = false;
+    }
     log(kind==='reply'?'Staff replied':'Private note added');ui.files=[];
     ui.msg = ''; commit();
   };
   const jobLabel = id => { const j = req.jobs.find(x => x.id === id); return j ? svc(j.service).short : ''; };
+  const needsAnswerText = () => ui.needsAnswer && req.jobs.some(j => j.id === ui.about && !openLane(j))
+    ? 'This needs an answer. Sending the reply reopens this part.' : 'This needs an answer';
+  const needsAnswerLabel = h('span', null, needsAnswerText());
   const thread = h('section', { class: 'surface stack', id: 'thread' },
-    h('h2', null, 'Thread'),
+    h('h2', null, 'Reply'),
     req.thread.length ? h('ul', { class: 'thread' }, req.thread.map(t => h('li', { class: t.kind === 'note' ? 'private' : t.role === 'staff' ? 'from-staff' : 'from-you', 'data-test': 'thread-' + t.kind },
       h('p', { class: 'sub' }, t.kind === 'note' ? h('strong', null, 'Private note (staff only) · ') : t.role === 'staff' ? 'Reply to requester · ' : 'From requester · ',
         `${t.author} · ${fmtStamp(t.at)}`, t.jobId && jobLabel(t.jobId) && ` · About: ${jobLabel(t.jobId)}`),
@@ -160,10 +192,51 @@ export function staffRequest(ctx) {
     filePicker('thread-files',ui.files),
     h('label',{class:'choice'},h('input',{id:'reply-noemail',type:'checkbox',checked:ui.noemail,onchange:ev=>{ui.noemail=ev.target.checked;}}),"Don't email the requester"),
     field('thread-text', 'Write a reply or a note', textarea('thread-text', ui.msg, ev => { ui.msg = ev.target.value; }, { rows: 3, maxlength: 1000 })),
-    req.jobs.length > 0 && field('thread-about', 'About', select('thread-about', [['', 'The whole request'], ...req.jobs.map(j => [j.id, svc(j.service).short])], ui.about, ev => { ui.about = ev.target.value; })),
+    req.jobs.length > 0 && field('thread-about', 'About', select('thread-about', [['', 'The whole request'], ...req.jobs.map(j => [j.id, svc(j.service).short])], ui.about, ev => {
+      ui.about = ev.target.value;
+      if (!ui.about) ui.needsAnswer = false;
+      const check = document.getElementById('reply-needs-answer');
+      check.checked = ui.needsAnswer;
+      check.disabled = !ui.about;
+      needsAnswerLabel.textContent = needsAnswerText();
+    })),
+    req.jobs.length > 0 && h('label', {class:'choice'},
+      h('input', {id:'reply-needs-answer', type:'checkbox', disabled:!ui.about, checked:ui.needsAnswer, onchange: ev => {
+        ui.needsAnswer = ev.target.checked;
+        needsAnswerLabel.textContent = needsAnswerText();
+      } }),
+      needsAnswerLabel),
     h('div', { class: 'row wrap' },
       h('button', { class: 'btn primary', type: 'button', id: 'btn-reply', 'data-test': 'reply-send', onclick: post('reply') }, 'Reply to requester'),
       h('button', { class: 'btn', type: 'button', id: 'btn-note', 'data-test': 'note-save', onclick: post('note') }, 'Save private note')));
+
+  const helpers = req.collaborators || [];
+  const collaborators = h('section', {class:'surface stack', id:'collaborators', tabindex:-1},
+    h('h2', null, 'Collaborators'),
+    h('p', {class:'sub'}, 'Helpers who can follow this request.'),
+    helpers.map(id => h('div', {class:'row wrap', 'data-test':'collab'},
+      h('span', {class:'pill'}, staffName(id)),
+      h('button', {class:'btn', type:'button', 'aria-label':'Remove ' + staffName(id), onclick:()=>{
+        req.collaborators = helpers.filter(person => person !== id);
+        log('Removed collaborator: ' + staffName(id));
+        commit();
+      }}, 'Remove'))),
+    field('collab-add', 'Add a collaborator', select('collab-add',
+      [['', 'Choose a person'], ...STAFF.filter(person => !helpers.includes(person.id)).map(person => [person.id, person.name])],
+      '', ev => {
+        if (!ev.target.value) return;
+        req.collaborators = [...helpers, ev.target.value];
+        log('Added collaborator: ' + staffName(ev.target.value));
+        commit();
+      })));
+
+  const jump = (id, label) => h('button', {class:'btn', type:'button', onclick:()=>{
+    const target = document.getElementById(id);
+    if (target.tagName === 'DETAILS') target.open = true;
+    const focus = target.querySelector('summary') || target;
+    focus.focus({preventScroll:true});
+    target.scrollIntoView({block:'start'});
+  }}, label);
 
   return page(
     ctx.parts[1] !== req.id && h('p',{class:'surface',id:'merged-note'},`Request ${ctx.parts[1]} was merged into ${req.id}`),
@@ -177,24 +250,29 @@ export function staffRequest(ctx) {
           `Old way: ${n} separate tickets`)),
       n > 1 && ui.chip && h('p', { class: 'note', id: 'old-way-detail' }, oldWayText(teamsOf(req))),
       h('p', { class: 'sub' }, h('a', { href: '#/status/' + req.id, id: 'see-as-requester' }, 'See what the requester sees'))),
+    h('nav', {id:'request-jump', 'aria-label':'Request tools'},
+      [['lanes','Status and owners'], ['thread-text','Reply'], ['request-files','Files'],
+        ['collaborators','Collaborators'], ['merge-into','Merge'], ['history','History']].map(([id,label]) => jump(id,label))),
     h('section',{class:'surface request-tools'},
       field('req-priority','Priority',select('req-priority',['low','medium','high','critical'].map(x=>[x,x[0].toUpperCase()+x.slice(1)]),req.priority || 'medium',ev=>{req.priority=ev.target.value;log('Priority changed to '+req.priority[0].toUpperCase()+req.priority.slice(1));commit();})),
       h('button',{id:'print-request',class:'btn',type:'button',onclick:()=>window.print()},'Print request'),
       field('requester-link','Requester link',input('requester-link','text',new URL('#/status/'+req.id,location.href).href,null,{readonly:true})),
       h('button',{id:'copy-requester-link',class:'btn',type:'button',onclick:()=>copyText(document.getElementById('requester-link').value)},'Copy requester link')),
-    factsCard, req.kind!=='other' && h('section',{id:'activity-card',class:'surface stack'},h('h2',null,eventFacilityName(e)),activityBrief(eventActivity(e),{event:e,today,staff:true}), (e.endDate || e.date)>=today && hoursChangedSince(facility(e.facilityId),req.submittedAt,e.areaId) && h('a',{href:'#/activities/'+e.facilityId},h('span',{'data-test':'hours-changed'},'Hours changed since this was sent'))), attachments(req.files),
-    h('section', { class: 'surface stack', id: 'lanes' },
-      h('h2', null, req.jobs.length ? `Lanes (${req.jobs.length})` : 'Calendar only: no lanes'),
-      h('div', { class: 'lanes' }, req.jobs.map(lane)), addPart),
-    calCard, thread,
+    factsCard, req.kind!=='other' && h('section',{id:'activity-card',class:'surface stack'},h('h2',null,eventFacilityName(e)),activityBrief(eventActivity(e),{event:e,today,staff:true}), (e.endDate || e.date)>=today && hoursChangedSince(facility(e.facilityId),req.submittedAt,e.areaId) && h('a',{href:'#/activities/'+e.facilityId},h('span',{'data-test':'hours-changed'},'Hours changed since this was sent'))),
+    h('section', {class:'surface stack', id:'request-files', tabindex:-1},
+      h('h2', null, 'Files from the requester (' + (req.files?.length || 0) + ')'), attachments(req.files)),
+    h('section', { class: 'surface stack', id: 'lanes', tabindex:-1 },
+      h('h2', null, req.jobs.length ? 'Status and owners' : 'Calendar only: no team work'),
+      h('div', { class: 'lanes' }, [...req.jobs].sort((a,b) => yours(b) - yours(a)).map(lane)), addPart),
+    calCard, thread, collaborators,
     h('section',{class:'surface stack',id:'email-log'},h('h2',null,'Email log — Demo: nothing is sent'),
-      (req.outbox || []).map(x=>h('p',{'data-test':'email-entry','data-trigger':x.trigger},`${fmtStamp(x.at)} · To: ${x.to.join(', ')} · Cc: ${x.cc.join(', ')} · ${x.subject}`)),
+      (req.outbox || []).map(x=>h('p',{'data-test':'email-entry','data-trigger':x.trigger},`${fmtStamp(x.at)} · To: ${x.to.join(', ')} · Cc: ${x.cc.join(', ')} · ${x.subject}`, isRequesterEmail(x) && emailOpen(req, x))),
       h('button',{id:'resend-receipt',class:'btn',type:'button',onclick:()=>{requesterEmail(req,'resend');log('Receipt re-sent (demo)');commit();}},'Re-send receipt')),
     h('section',{class:'surface stack'},h('h2',null,'Related requests'),
       (req.related || []).map(id=>h('div',{class:'row wrap'},h('a',{'data-test':'related-link',href:'#/staff/'+id},id),h('button',{class:'btn',type:'button',onclick:()=>{req.related=req.related.filter(x=>x!==id);const other=store.find(id);if(other){other.related=(other.related || []).filter(x=>x!==req.id);other.log.push({at:new Date().toISOString(),who,text:'Related link removed: '+req.id});}log('Related link removed: '+id);commit();}},'Remove'))),
       field('related-input','Request number',input('related-input','text','',null)),
       h('button',{id:'related-add',class:'btn',type:'button',onclick:()=>{const other=store.find(document.getElementById('related-input').value.trim().toUpperCase());if(!other || other===req || other.mergedInto)return;req.related=[...new Set([...(req.related || []),other.id])];other.related=[...new Set([...(other.related || []),req.id])];log('Related to '+other.id);other.log.push({at:new Date().toISOString(),who,text:'Related to '+req.id});commit();}},'Link requests')),
-    h('section',{class:'surface stack'},field('merge-into','Merge into request number',input('merge-into','text','',null)),h('p',{id:'merge-error',class:'err'}),
+    h('section',{class:'surface stack'},h('h2',null,'Merge a duplicate'),field('merge-into','Merge into request number',input('merge-into','text','',null)),h('p',{id:'merge-error',class:'err'}),
       h('button',{id:'merge-go',class:'btn',type:'button',onclick:ev=>{const target=store.find(document.getElementById('merge-into').value.trim().toUpperCase());if(!target || target===req || target.mergedInto){document.getElementById('merge-error').textContent='Choose another existing, unmerged request.';return;}confirmSheet('Merge '+req.id+' into '+target.id+'?','Merge requests',()=>{merge(req,target,store.requests());store.save();ctx.go('#/staff/'+req.id);},ev.target);}},'Merge')),
     h('section',{class:'surface stack',id:'other-requests'},h('h2',null,'Other requests from the same person'),store.requests().filter(r=>r.id!==req.id && !r.mergedInto && r.requester.email.toLowerCase()===req.requester.email.toLowerCase()).map(r=>h('a',{'data-test':'other-request',href:'#/staff/'+r.id},r.id+' — '+r.event.title))),
     h('details', { class: 'surface', id: 'history' }, h('summary', null, `History (${req.log.length})`),

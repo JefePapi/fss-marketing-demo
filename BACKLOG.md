@@ -519,6 +519,40 @@ On an unpadded 261,240-byte JPEG, median warm P99 across three runs was
 22.61 and 14.26 ms, respectively. The 6.21 ms warm target varied across
 runs. Free-tier CPU and private attachment delivery remain live gates.
 
+## 20. Feedback #10 PR A — ready for review
+
+Base `9bb4901`. Lazy staff detail, easier replies, staff navigation,
+ownership and collaborators, finished and facility filters, and lead-time
+clarity. Production serves the matching base app module.
+
+**Close-out:** Step 0 (`f406d36`) freed 21,382 initial bytes per design
+and passed 40 focused checks, including scroll and focus on edits. PR A
+includes the requester reply and mock email, staff queue and shortcuts,
+lane ownership and collaborators, facility and Done filters, and lead-time
+recheck. Fresh seeds have seven finished requests across all teams.
+The largest initial design is 203,259 of 220,000 bytes.
+
+Unit 82 vs 77 on main, relay 90 vs 90, Playwright 536 vs 508 with the
+same five skips, and standalone Firefox 69 vs 69. No new failing names.
+Syntax, file formats, dependency audit and size passed. Security checklist
+records 13 PASS, 0 FAIL and 2 N/A. Relay and Reset match the base.
+
+**PR #7 round 1:** Cover the submitted-day recheck, Done ordering, and
+finished-search links. Fix declined-request visibility, past-date Late
+flags, and the reply label for closed parts. Verified all three fixes and
+killed m8b, m6b and x6. Unit 82, relay 90, Playwright 550 with the same
+five skips, and Firefox 69. No new failing names. Largest design 203,408
+of 220,000 bytes. Security checklist 13 PASS, 0 FAIL, 2 N/A. Round 1
+ready for re-review.
+
+**PR #7 round 2 close-out:** Done and Declined keep requests with open
+parts visible, including in search. The reply shows the reopen warning
+while a closed part is selected and the box is ticked. All six new
+Playwright checks failed at `7af60ad` and passed with the fix. Unit 82,
+relay 90, Playwright 556 with five baseline skips, and standalone Firefox
+69. No new failing names. Largest design 203,360 of 220,000 bytes.
+Security checklist 13 PASS, 0 FAIL, 2 N/A. Ready for independent re-review.
+
 ## Parking lot
 - Pointer-following light on glass cards (cut per the plan's cut order).
 - Real shared storage so every visitor sees the same calendar (needs a hosting answer).
