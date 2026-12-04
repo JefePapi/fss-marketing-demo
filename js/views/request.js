@@ -159,14 +159,34 @@ function validate(step, today) {
   return {};
 }
 
+export function validatePrintQuantities(prefix) {
+  const controls = document.querySelectorAll('#' + prefix + '-quantities input');
+  const invalid = [...controls].filter(control => !control.checkValidity());
+  invalid[0]?.focus();
+  return invalid.length === 0;
+}
+
 export function printQuestions(draft, prefix, save = () => {}) {
-  const quantities = h('div', {class:'stack'});
+  const quantities = h('div', {class:'stack', id:prefix + '-quantities'});
   const draw = () => quantities.replaceChildren(...draft.sizes.map(size => {
     const id = prefix + '-qty-' + size.toLowerCase();
-    return field(id, 'How many ' + size + '?', input(id, 'number', draft.qty[size] || '', e => {
+    const error = h('p', {class:'err', id:id + '-err', hidden:true});
+    const showError = () => {
+      const validity = control.validity;
+      error.hidden = validity.valid;
+      error.textContent = validity.rangeUnderflow || validity.rangeOverflow
+        ? 'Enter a quantity from 1 to 5,000.'
+        : 'Check the number you entered.';
+      control.setAttribute('aria-invalid', String(!validity.valid));
+    };
+    const control = input(id, 'number', draft.qty[size] ?? '', e => {
       draft.qty[size] = e.target.value;
       save();
-    }, {min:1,max:5000,inputmode:'numeric'}));
+      if (!error.hidden) showError();
+    }, {min:1, max:5000, step:'any', inputmode:'decimal', 'aria-describedby':error.id, oninvalid:showError});
+    const question = field(id, 'How many ' + size + '?', control);
+    question.append(error);
+    return question;
   }));
   draw();
   const due = prefix + '-inHand';
@@ -202,6 +222,7 @@ export function requestView(ctx) {
   const goStep = n => { d.step = n; errs = {}; save(); ctx.refresh({ top: true }); };
   const next = () => {
     if(filesPending()) return;
+    if (d.step === 3 && d.services.includes('print') && !validatePrintQuantities('f')) return;
     errs = validate(d.step, today);
     const bad = Object.keys(errs)[0];
     if (!bad) return goStep(d.step + 1);

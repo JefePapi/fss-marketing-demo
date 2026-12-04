@@ -639,3 +639,16 @@ The final run recorded 100 unit, 90 relay, 682 Playwright passes with 5 skips, a
 Peak initial size is 201,236 bytes in Night Wall Light, 3,764 below 205,000 and 18,764 below 220,000. The five design totals are Night Wall 199,448, Night Wall Light 201,236, Mission Control 199,613, Ribbon Glass 199,204, Current 199,519 bytes.
 Syntax and file-format checks pass. The README checklist records 13 PASS,
 0 FAIL and 2 N/A. The relay tree matches the starting D head, PR C and main.
+
+**Quantity form follow-up opened (2026-12-04).** PR #10 starts at `d4d1387`.
+The shared print fields on D and production main omit a number step, so
+the browser flags 2.5 even though the form sends it. Keep decimal quantities
+valid, show invalid quantities inline, and add the two Tester save files
+as load regressions.
+
+**Quantity form implementation close-out (2026-12-04).** The shared print
+fields accept decimal quantities and show a plain-language error for invalid
+entries before continuing or sending. Both original Tester files load after
+Reset. Chromium desktop and phone passed the four focused cases. Removing
+the decimal step failed the named 2.5 round-trip test on both. The post-push
+suite, size and security evidence is in the PR D round 1 result file.

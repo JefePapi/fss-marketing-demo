@@ -22,7 +22,9 @@ async function sendEvent(page, {title, org, services = ['print'], quantity, atta
   for (const service of services) await at(page, 'svc-' + service).check();
   if (quantity) {
     await at(page, 'f-sizes-A4').check();
-    await at(page, 'f-qty-a4').fill(quantity);
+    const printQuantity = page.getByLabel('How many A4?');
+    await printQuantity.fill(quantity);
+    expect(await printQuantity.evaluate(control => control.validity.stepMismatch)).toBe(false);
   }
   if (attachment) {
     await at(page, 'f-files').setInputFiles(attachment);
@@ -916,6 +918,46 @@ test('a submitted quantity of 2.5 survives save, reset and load', async ({page})
   await resetTrial(page);
   expect(await requestData(page, id)).toBeUndefined();
   await loadTrial(page, bytes);
+  expect((await requestData(page, id)).jobs[0].details.qty.A4).toBe(2.5);
+});
+
+test('outside printing shows an invalid quantity and accepts the corrected decimal', async ({page}) => {
+  await page.goto('./#/other');
+  await at(page, 'o-kind-print').check();
+  await at(page, 'o-name').fill('Sample Planner');
+  await at(page, 'o-email').fill('sample@example.com');
+  await at(page, 'o-title').fill('Sample print job');
+  await at(page, 'o-text').fill('Sample A4 printing.');
+  await at(page, 'f-sizes-A4').check();
+  const quantity = page.getByLabel('How many A4?');
+  await quantity.fill('5001');
+  await at(page, 'o-send').click();
+  await expect(at(page, 'o-qty-a4-err')).toHaveText('Enter a quantity from 1 to 5,000.');
+  await expect(at(page, 'o-qty-a4-err')).toBeVisible();
+  await expect(quantity).toBeFocused();
+  await expect(quantity).toHaveAttribute('aria-invalid', 'true');
+
+  await quantity.fill('2.5');
+  await expect(at(page, 'o-qty-a4-err')).toBeHidden();
+  await at(page, 'o-send').click();
+  const id = await at(page, 'confirmation-number').innerText();
+  expect((await requestData(page, id)).jobs[0].details.qty.A4).toBe(2.5);
+});
+
+test('the Tester area edit copy loads after Reset', async ({page}) => {
+  await page.goto('./#/try');
+  await resetTrial(page);
+  await loadTrial(page, await readFile(new URL('./fixtures/confirm-area-edit.json', import.meta.url)));
+  await page.goto('./#/activities/fitness');
+  await expect(page.getByRole('heading', {name:'Confirm Test Area'})).toBeVisible();
+});
+
+test('the Tester fractional quantity copy loads after Reset', async ({page}) => {
+  const id = 'MKT-26-0142';
+  await page.goto('./#/try');
+  await resetTrial(page);
+  expect(await requestData(page, id)).toBeUndefined();
+  await loadTrial(page, await readFile(new URL('./fixtures/confirm-qty-2.5.json', import.meta.url)));
   expect((await requestData(page, id)).jobs[0].details.qty.A4).toBe(2.5);
 });
 
