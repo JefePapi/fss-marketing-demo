@@ -625,3 +625,11 @@ Premise: PR C tip 810bb52 and the public Pages app have no trial guide,
 test-work file flow or on-demand practice requests. PR C already provides the role
 strip, mailbox and shared printing. PR C's recorded baseline is 96 unit, 90 relay,
 628 Chromium parity plus 5 skipped, and 69 Firefox.
+
+**Close-out (2026-12-04):** Items 4, 5 and 9 are complete for builder handoff.
+PR C's queue now loads on demand at d137bf3. C+D peaks at 199,148 bytes in
+Night Wall Light, 5,852 below the 205,000-byte handoff cap. Final checks:
+99 unit, 90 relay, 642 parity with the same five skips, and 69 Firefox.
+Syntax and file-format checks pass. The README checklist records 13 PASS,
+0 FAIL and 2 N/A. Both widths covered the three-team walk-through, file
+round trip, practice merge and staff tools. The relay tree matches main.
