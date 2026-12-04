@@ -1,6 +1,7 @@
 import { h, page } from '../ui.js';
 import { STAFF, MANAGERS, TEAMS, STORAGE_LIMIT } from '../config.js';
 import { addedRequests, trialDataCard } from './trial-data.js';
+import { practiceButton } from './practice.js';
 import * as store from '../store.js';
 
 function choose(ctx, side) {
@@ -78,7 +79,7 @@ function paths(staff, status, sample) {
 }
 
 export function tryView(ctx) {
-  const latest = addedRequests(store.requests()).at(-1);
+  const latest = addedRequests(store.requests()).findLast(r => !r.practice);
   const staff = '#/staff/' + encodeURIComponent(latest?.id || store.exampleId());
   const status = '#/status/' + encodeURIComponent(latest?.id || store.exampleId());
   const sample = '#/staff/' + encodeURIComponent(store.exampleId());
@@ -118,6 +119,9 @@ export function tryView(ctx) {
         Object.entries(TEAMS).map(([team, label]) => role('Marketing — ' + label, queue, team)),
         role('Marketing lead (all teams)', all, 'lead'),
         role('Activity manager (hours)', '#/manager', 'hours'))),
+    h('section', {class:'surface stack'}, h('h2', null, 'Practice requests'),
+      h('p', null, 'Add five sample requests to try the outside customer, merge and finished-work steps.'),
+      practiceButton(ctx)),
     walkthroughs,
     h('p', {class:'note', id:'storage-limit-note'}, STORAGE_LIMIT),
     trialDataCard(ctx),
