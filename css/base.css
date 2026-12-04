@@ -143,3 +143,9 @@ html:not([data-theme=current]) [data-test=area-today][data-open="1"] { color:var
   body:has(.sheet-wrap,dialog[open]) #feedback-open { visibility:hidden }
 }
 @media print { .feedback-link { display:none!important } }
+
+#request-jump {
+  display:flex; gap:8px; overflow-x:auto; min-width:0; padding:4px;
+}
+#request-jump .btn { flex:none; min-width:44px; min-height:44px; white-space:nowrap }
+.queue-tabs .tab { min-width:44px; min-height:44px }

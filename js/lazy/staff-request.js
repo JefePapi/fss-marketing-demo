@@ -160,7 +160,7 @@ export function staffRequest(ctx) {
   };
   const jobLabel = id => { const j = req.jobs.find(x => x.id === id); return j ? svc(j.service).short : ''; };
   const thread = h('section', { class: 'surface stack', id: 'thread' },
-    h('h2', null, 'Thread'),
+    h('h2', null, 'Reply'),
     req.thread.length ? h('ul', { class: 'thread' }, req.thread.map(t => h('li', { class: t.kind === 'note' ? 'private' : t.role === 'staff' ? 'from-staff' : 'from-you', 'data-test': 'thread-' + t.kind },
       h('p', { class: 'sub' }, t.kind === 'note' ? h('strong', null, 'Private note (staff only) · ') : t.role === 'staff' ? 'Reply to requester · ' : 'From requester · ',
         `${t.author} · ${fmtStamp(t.at)}`, t.jobId && jobLabel(t.jobId) && ` · About: ${jobLabel(t.jobId)}`),
@@ -183,6 +183,14 @@ export function staffRequest(ctx) {
       h('button', { class: 'btn primary', type: 'button', id: 'btn-reply', 'data-test': 'reply-send', onclick: post('reply') }, 'Reply to requester'),
       h('button', { class: 'btn', type: 'button', id: 'btn-note', 'data-test': 'note-save', onclick: post('note') }, 'Save private note')));
 
+  const jump = (id, label) => h('button', {class:'btn', type:'button', onclick:()=>{
+    const target = document.getElementById(id);
+    if (target.tagName === 'DETAILS') target.open = true;
+    const focus = target.querySelector('summary') || target;
+    focus.focus({preventScroll:true});
+    target.scrollIntoView({block:'start'});
+  }}, label);
+
   return page(
     ctx.parts[1] !== req.id && h('p',{class:'surface',id:'merged-note'},`Request ${ctx.parts[1]} was merged into ${req.id}`),
     h('div', { class: 'surface' },
@@ -195,14 +203,19 @@ export function staffRequest(ctx) {
           `Old way: ${n} separate tickets`)),
       n > 1 && ui.chip && h('p', { class: 'note', id: 'old-way-detail' }, oldWayText(teamsOf(req))),
       h('p', { class: 'sub' }, h('a', { href: '#/status/' + req.id, id: 'see-as-requester' }, 'See what the requester sees'))),
+    h('nav', {id:'request-jump', 'aria-label':'Request tools'},
+      [['lanes','Status and owners'], ['thread-text','Reply'], ['request-files','Files'],
+        ['merge-into','Merge'], ['history','History']].map(([id,label]) => jump(id,label))),
     h('section',{class:'surface request-tools'},
       field('req-priority','Priority',select('req-priority',['low','medium','high','critical'].map(x=>[x,x[0].toUpperCase()+x.slice(1)]),req.priority || 'medium',ev=>{req.priority=ev.target.value;log('Priority changed to '+req.priority[0].toUpperCase()+req.priority.slice(1));commit();})),
       h('button',{id:'print-request',class:'btn',type:'button',onclick:()=>window.print()},'Print request'),
       field('requester-link','Requester link',input('requester-link','text',new URL('#/status/'+req.id,location.href).href,null,{readonly:true})),
       h('button',{id:'copy-requester-link',class:'btn',type:'button',onclick:()=>copyText(document.getElementById('requester-link').value)},'Copy requester link')),
-    factsCard, req.kind!=='other' && h('section',{id:'activity-card',class:'surface stack'},h('h2',null,eventFacilityName(e)),activityBrief(eventActivity(e),{event:e,today,staff:true}), (e.endDate || e.date)>=today && hoursChangedSince(facility(e.facilityId),req.submittedAt,e.areaId) && h('a',{href:'#/activities/'+e.facilityId},h('span',{'data-test':'hours-changed'},'Hours changed since this was sent'))), attachments(req.files),
-    h('section', { class: 'surface stack', id: 'lanes' },
-      h('h2', null, req.jobs.length ? `Lanes (${req.jobs.length})` : 'Calendar only: no lanes'),
+    factsCard, req.kind!=='other' && h('section',{id:'activity-card',class:'surface stack'},h('h2',null,eventFacilityName(e)),activityBrief(eventActivity(e),{event:e,today,staff:true}), (e.endDate || e.date)>=today && hoursChangedSince(facility(e.facilityId),req.submittedAt,e.areaId) && h('a',{href:'#/activities/'+e.facilityId},h('span',{'data-test':'hours-changed'},'Hours changed since this was sent'))),
+    h('section', {class:'surface stack', id:'request-files', tabindex:-1},
+      h('h2', null, 'Files from the requester (' + (req.files?.length || 0) + ')'), attachments(req.files)),
+    h('section', { class: 'surface stack', id: 'lanes', tabindex:-1 },
+      h('h2', null, req.jobs.length ? 'Status and owners' : 'Calendar only: no team work'),
       h('div', { class: 'lanes' }, req.jobs.map(lane)), addPart),
     calCard, thread,
     h('section',{class:'surface stack',id:'email-log'},h('h2',null,'Email log — Demo: nothing is sent'),
@@ -212,7 +225,7 @@ export function staffRequest(ctx) {
       (req.related || []).map(id=>h('div',{class:'row wrap'},h('a',{'data-test':'related-link',href:'#/staff/'+id},id),h('button',{class:'btn',type:'button',onclick:()=>{req.related=req.related.filter(x=>x!==id);const other=store.find(id);if(other){other.related=(other.related || []).filter(x=>x!==req.id);other.log.push({at:new Date().toISOString(),who,text:'Related link removed: '+req.id});}log('Related link removed: '+id);commit();}},'Remove'))),
       field('related-input','Request number',input('related-input','text','',null)),
       h('button',{id:'related-add',class:'btn',type:'button',onclick:()=>{const other=store.find(document.getElementById('related-input').value.trim().toUpperCase());if(!other || other===req || other.mergedInto)return;req.related=[...new Set([...(req.related || []),other.id])];other.related=[...new Set([...(other.related || []),req.id])];log('Related to '+other.id);other.log.push({at:new Date().toISOString(),who,text:'Related to '+req.id});commit();}},'Link requests')),
-    h('section',{class:'surface stack'},field('merge-into','Merge into request number',input('merge-into','text','',null)),h('p',{id:'merge-error',class:'err'}),
+    h('section',{class:'surface stack'},h('h2',null,'Merge a duplicate'),field('merge-into','Merge into request number',input('merge-into','text','',null)),h('p',{id:'merge-error',class:'err'}),
       h('button',{id:'merge-go',class:'btn',type:'button',onclick:ev=>{const target=store.find(document.getElementById('merge-into').value.trim().toUpperCase());if(!target || target===req || target.mergedInto){document.getElementById('merge-error').textContent='Choose another existing, unmerged request.';return;}confirmSheet('Merge '+req.id+' into '+target.id+'?','Merge requests',()=>{merge(req,target,store.requests());store.save();ctx.go('#/staff/'+req.id);},ev.target);}},'Merge')),
     h('section',{class:'surface stack',id:'other-requests'},h('h2',null,'Other requests from the same person'),store.requests().filter(r=>r.id!==req.id && !r.mergedInto && r.requester.email.toLowerCase()===req.requester.email.toLowerCase()).map(r=>h('a',{'data-test':'other-request',href:'#/staff/'+r.id},r.id+' — '+r.event.title))),
     h('details', { class: 'surface', id: 'history' }, h('summary', null, `History (${req.log.length})`),

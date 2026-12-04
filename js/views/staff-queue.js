@@ -1,6 +1,6 @@
 // Staff queue: one card per request, never one per lane.
 import { h, page, field, input, pill, select } from '../ui.js';
-import { TEAMS, OVERALL, facility, JOB_STATUS } from '../config.js';
+import { STAFF, TEAMS, OVERALL, facility, JOB_STATUS } from '../config.js';
 import { overallStatus, teamsOf, fmtDay, ymd, addDays } from '../model.js';
 import * as store from '../store.js';
 
@@ -12,7 +12,10 @@ let q = '', status='any', priority='any';
 
 export function staffQueue(ctx) {
   const today=ymd(ctx.now);
-  const team = TEAMS[ctx.params.get('team')] ? ctx.params.get('team') : 'all';
+  const explicit = ctx.params.has('team') || ctx.params.has('show');
+  const requestedTeam = ctx.params.get('team');
+  const team = explicit ? (Object.hasOwn(TEAMS, requestedTeam) ? requestedTeam : 'all')
+    : STAFF.find(person => person.id === ctx.actingAs).team;
   const show = SHOWS[ctx.params.get('show')] ? ctx.params.get('show') : 'open';
   const href = (t, s) => `#/staff?team=${t}&show=${s}`;
   const lanes = (r, t) => r.jobs.filter(j => t === 'all' || j.team === t);
@@ -39,7 +42,8 @@ export function staffQueue(ctx) {
     const overall = overallStatus(r), teams = teamsOf(r).sort((a, b) => (b === team) - (a === team));
     return h('a', { class: 'card qcard', 'data-band': r.jobs[0]?.team, href: '#/staff/' + r.id, 'data-test': 'queue-card', 'data-request': r.id },
       h('div', { class: 'qmain' }, h('span', { class: 'eyebrow' }, r.id), h('strong', null, r.event.title), h('span', { class: 'sub' }, r.kind === 'other' ? 'Non-event request' : facility(r.event.facilityId).name)),
-      h('div', { class: 'qmeta' }, h('span', null, r.kind === 'other' ? 'Non-event request' : 'Event: ' + fmtDay(r.event.date)), h('span', { class: 'sub' }, 'From: ' + r.requester.name)),
+      h('div', { class: 'qmeta' }, h('span', null, r.kind === 'other' ? 'Non-event request' : 'Event: ' + fmtDay(r.event.date)), h('span', { class: 'sub' }, 'From: ' + r.requester.name),
+        r.files?.length > 0 && h('span', {class:'sub'}, r.files.length + (r.files.length === 1 ? ' file' : ' files'))),
       h('div', { class: 'qstatus' }, pill(overall, OVERALL[overall]), ['high','critical'].includes(r.priority) && pill(r.priority,r.priority[0].toUpperCase()+r.priority.slice(1)),
         r.newReply && h('span',{'data-test':'new-reply',class:'pill'},'New reply'),
         lanes(r,team).some(j=>laneOpen(j) && j.due && j.due<today) && h('span',{'data-test':'overdue',class:'pill'},'Overdue'), r.late && pill('late', 'Late request'),
@@ -68,7 +72,7 @@ export function staffQueue(ctx) {
       h('a',{id:'go-reports',href:'#/staff/reports'},'Reports'),
       h('a',{id:'go-feedback',href:'#/staff/feedback'},'Feedback', h('span',{class:'count',id:'feedback-count','aria-label':'Unread feedback'},store.feedbackEntries().filter(e=>!e.read).length)),
       h('button',{id:'export-requests',class:'btn',type:'button',onclick:()=>download('requests-demo.csv','text/csv;charset=utf-8',toCSV(requestRows(filtered())))},'Download requests (CSV)')),
-      h('div', {class:'queue-tabs'}, h('nav', { class: 'tabs', 'aria-label': 'Team' }, [['all', 'All'], ...Object.entries(TEAMS)].map(([t, l]) => tab('team-' + t, l, t === team, href(t, show), sorted(t).length))),
+      h('div', {class:'queue-tabs'}, h('nav', { class: 'tabs', 'aria-label': 'Team' }, [['all', 'All teams'], ...Object.entries(TEAMS)].map(([t, l]) => tab('team-' + t, l, t === team, href(t, show), sorted(t).length))),
       h('nav', { class: 'tabs small', 'aria-label': 'Show' }, Object.entries(SHOWS).map(([s, l]) => tab('show-' + s, l, s === show, href(team, s))))),
       h('div', {class:'queue-fields'}, field('queue-status','Status',select('queue-status',[['any','Any status'],...Object.entries(JOB_STATUS)],status,e=>{status=e.target.value;draw();})),
       field('queue-priority','Priority',select('queue-priority',[['any','Any priority'],...['critical','high','medium','low'].map(x=>[x,x[0].toUpperCase()+x.slice(1)])],priority,e=>{priority=e.target.value;draw();})),
