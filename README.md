@@ -108,7 +108,7 @@ Managers can submit from their pages. Inbox access follows Notifications.
 
 The form, inbox, model and feedback CSS load on first use. The editor scripts
 load on demand when someone chooses **Add page screenshot**. About, Notifications,
-Email log and Reports also load on their own routes. `npm run size` reports
+Email log, Reports and staff request details also load on their own routes. `npm run size` reports
 on-demand feedback bytes separately from the initial design budget.
 [Verification and screenshots](docs/FEEDBACK-NOTES.md).
 
@@ -174,7 +174,8 @@ js/seed.js            36 invented requests (dates relative to today), holidays
 js/model.js           pure: overallStatus, heskTicketCount, leadTime, calWindow, calendarEvents
 js/export.js          pure row builders + CSV / XLS / ICS strings, download helper
 js/ui.js              h() DOM helper, form controls, toast, sheet/popover, clipboard
-js/views/             home, request, other, sent, status, staff-queue, staff-request, reports, calendar, about
+js/views/             home, request, other, sent, status, staff queue, activities and calendar
+js/lazy/              on-demand staff request details, email preview, reports and feedback
 tests/                model, export and seed tests for `node --test`
 robots.txt  .nojekyll  AGENTS.md  BACKLOG.md
 ```
@@ -182,8 +183,12 @@ robots.txt  .nojekyll  AGENTS.md  BACKLOG.md
 ## Routes (all inside the hash)
 
 `#/` · `#/request` · `#/other` · `#/sent/<number>` · `#/status` · `#/status/<number>` ·
-`#/staff?team=all|design|flash|sponsorship|web&show=open|mine|unassigned|all|overdue|duesoon` · `#/staff/<number>` · `#/staff/reports` ·
+`#/staff` · `#/staff?team=all|design|flash|sponsorship|web&show=open|mine|unassigned|done|all|overdue|duesoon` · `#/staff/<number>` · `#/staff/reports` ·
 `#/calendar?view=month|list&m=YYYY-MM&svc=…&status=…&section=…&d=YYYY-MM-DD&readonly=1` · `#/about`
+
+The bare staff queue opens the acting person's team on Open. Queue URLs with an
+explicit team or view keep those selections. Done shows requests whose selected
+team has finished every part. Choose a facility to narrow the list and the CSV.
 
 ## Hooks for a browser test (ids; most also carry the same `data-test`)
 
@@ -204,9 +209,12 @@ robots.txt  .nojekyll  AGENTS.md  BACKLOG.md
 | Confirmation number | `#confirmation-number` |
 | After sending | `#sent-status`, `#sent-staff` (`data-test="see-as-staff"`), `#sent-another`, `[data-test="sent-team"]` |
 | Status page | `#status-number`, `#status-go`, `[data-test="team-line"]`, `#needs-you`, `#status-message`, `#status-send`, `#not-found` |
+| Requester reply and mock email | `#status-reply-jump`, `#reply-needs-answer`, `[data-test="email-open"]` |
 | Staff toggle / acting as | `#staff-toggle`, `#acting-as` |
-| Queue | `#team-all|design|flash|sponsorship|web`, `#show-open|mine|unassigned|all`, `#queue-search`, `[data-test="queue-card"][data-request="MKT-…"]` |
+| Queue | `#team-all|design|flash|sponsorship|web`, `#show-open|mine|unassigned|done|all`, `#queue-facility`, `#queue-search`, `#queue-more`, `[data-test="queue-card"][data-request="MKT-…"]` |
 | Staff request | `#overall-status`, `#old-way`, `#old-way-detail`, `#facts-edit`, `#facts-save` |
+| Staff tools and lead time | `#request-jump`, `#request-files`, `#lead-fact` |
+| Ownership and helpers | `[data-test="lane"][data-mine="1"]`, `[data-test="lane-take"]`, `#collaborators`, `#collab-add`, `[data-test="collab"]` |
 | Lanes | `[data-test="lane"][data-service="print"]`; status `select[data-test="lane-status"][data-service="print"]` (also `#lane-status-j1`); owner `select[data-test="lane-owner"]…`; `[data-test="lane-reason"]`; `#add-part`, `#btn-add-part` |
 | Lane status values | `new` `inprogress` `waiting` `onhold` `done` `declined` |
 | Calendar card | `#cal-status` (`notconfirmed` `good` `cancelled`), `#cal-reason`, `#cal-cancel-confirm`, `#cal-type`, `#cal-section`, `#cal-actual` |
@@ -911,3 +919,25 @@ Totals **21 PASS, 0 FAIL, 2 N/A**.
 | Live release access and deployment | N/A | Actual Worker CPU, GitHub lookup timing and signed-out asset access are pre-merge operator gates. |
 
 Totals **21 PASS, 0 FAIL, 2 N/A**.
+
+### Security checklist for Feedback #10 PR A (backlog #20)
+
+| Check | Result | Evidence |
+|---|---|---|
+| Login and permission guards | PASS | Staff and manager role routing is intact. Browser checks cover `#role-blocked` and the existing feedback guards. |
+| Packages | PASS | The dependency manifest and lockfile match main. Tests use the pinned Playwright version and browser binaries. |
+| Dependency audit | PASS | `npm audit --json` reported zero vulnerabilities across all three locked development dependencies. |
+| Secrets and sample data | PASS | New tests and UI use the existing sample people, activities and example.com addresses. |
+| Outbound data | PASS | Email previews display local records. The new lazy imports load same-origin site scripts. Feedback is the only external service path. |
+| Typed text and private notes | PASS | Views build text with `h()`. Browser checks verify literal markup in the mock email and keep private staff notes out of requester messages. |
+| CSV formula neutralization | PASS | The filtered download uses the existing CSV writer and its formula-escaping tests. |
+| File formats | PASS | Tests cover JSON compatibility, CSV, XLS, ICS, attachment bytes and JPEG validation. JavaScript and test module syntax and changed-file UTF-8 checks pass. |
+| CSP, CORS and Turnstile | PASS | HTML entry points and `relay/` match the base byte for byte. |
+| Artwork and official marks | PASS | All themes use their existing assets. |
+| Search indexing | PASS | Both HTML entry points and robots.txt match the base. |
+| Demo labels and hooks | PASS | Browser checks exercise the existing banner and footer, route hooks, mock label and focus targets. |
+| Browser data and Reset | PASS | Existing Reset and storage code match the base. Saved requests without collaborators or finish dates still load. |
+| Production data | N/A | Production checks read the public app module and GitHub base ref. |
+| Real email delivery | N/A | The demo uses its local simulated email log. |
+
+Totals **13 PASS, 0 FAIL, 2 N/A**.

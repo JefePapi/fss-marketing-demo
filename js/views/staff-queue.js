@@ -13,6 +13,8 @@ let q = '', status='any', priority='any', facilityId='';
 
 export function staffQueue(ctx) {
   const today=ymd(ctx.now);
+  const facilities = activities().filter(activity => !activity.archived);
+  if (!facilities.some(activity => activity.id === facilityId)) facilityId = '';
   const explicit = ctx.params.has('team') || ctx.params.has('show');
   const requestedTeam = ctx.params.get('team');
   const actingTeam = STAFF.find(person => person.id === ctx.actingAs).team;
@@ -99,7 +101,7 @@ export function staffQueue(ctx) {
       })),
       field('queue-priority','Priority',select('queue-priority',[['any','Any priority'],...['critical','high','medium','low'].map(x=>[x,x[0].toUpperCase()+x.slice(1)])],priority,e=>{priority=e.target.value;draw();})),
       field('queue-facility', 'Facility', select('queue-facility',
-        [['', 'Any facility'], ...activities().filter(a => !a.archived).map(a => [a.id, a.name])],
+        [['', 'Any facility'], ...facilities.map(a => [a.id, a.name])],
         facilityId, e => { facilityId = e.target.value; draw(); })),
       field('queue-search', 'Search requests', input('queue-search', 'search', q, e => { q = e.target.value; draw(); }, { autocomplete: 'off' })))),
     h('div', {class:'queue-columns','aria-hidden':'true'},
