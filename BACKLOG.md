@@ -537,6 +537,14 @@ same five skips, and standalone Firefox 69 vs 69. No new failing names.
 Syntax, file formats, dependency audit and size passed. Security checklist
 records 13 PASS, 0 FAIL and 2 N/A. Relay and Reset match the base.
 
+**PR #7 round 1:** Cover the submitted-day recheck, Done ordering, and
+finished-search links. Fix declined-request visibility, past-date Late
+flags, and the reply label for closed parts. Verified all three fixes and
+killed m8b, m6b and x6. Unit 82, relay 90, Playwright 550 with the same
+five skips, and Firefox 69. No new failing names. Largest design 203,408
+of 220,000 bytes. Security checklist 13 PASS, 0 FAIL, 2 N/A. Round 1
+ready for re-review.
+
 ## Parking lot
 - Pointer-following light on glass cards (cut per the plan's cut order).
 - Real shared storage so every visitor sees the same calendar (needs a hosting answer).

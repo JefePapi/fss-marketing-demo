@@ -941,3 +941,25 @@ Totals **21 PASS, 0 FAIL, 2 N/A**.
 | Real email delivery | N/A | The demo uses its local simulated email log. |
 
 Totals **13 PASS, 0 FAIL, 2 N/A**.
+
+### Security checklist for PR #7 fix round 1 (backlog #20)
+
+| Check | Result | Evidence |
+|---|---|---|
+| Login and permission guards | PASS | Role routing and feedback guards match the reviewed head. |
+| Packages | PASS | Manifest and lockfile match the reviewed head. Browser checks use the installed Playwright 1.65.1. |
+| Dependency audit | PASS | Full and production-only npm audits report zero vulnerabilities. |
+| Secrets and sample data | PASS | Tests use the existing sample requests and invented reply text. |
+| Outbound data | PASS | The staff changes add no network path. |
+| Typed text and private notes | PASS | The reply warning uses text nodes. The existing mock-email test still checks literal markup and the private-note check still passes. |
+| CSV formula neutralization | PASS | The CSV writer and headers match the reviewed head. Formula escaping and filtered CSV checks pass. |
+| File formats | PASS | JS and MJS syntax, UTF-8, and the existing export, attachment and JPEG checks pass. |
+| CSP, CORS and Turnstile | PASS | The HTML entry points and relay tree match the reviewed head byte for byte. |
+| Artwork and official marks | PASS | The changes add no artwork. |
+| Search indexing | PASS | Both HTML entry points and robots.txt match the reviewed head. |
+| Demo labels and hooks | PASS | The shell and existing hooks remain in place. The closed-part warning is part of the checkbox's accessible name. |
+| Browser data and Reset | PASS | Storage code, keys, seeds and Reset match the reviewed head. |
+| Production data | N/A | The premise check read a public static module. |
+| Real email delivery | N/A | The reply still uses the demo's simulated email log. |
+
+Totals **13 PASS, 0 FAIL, 2 N/A**.

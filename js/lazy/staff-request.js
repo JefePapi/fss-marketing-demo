@@ -43,8 +43,9 @@ export function staffRequest(ctx) {
     for (const k of Object.keys(FIELD_NAMES)) if (next[k] !== e[k]) log(`${FIELD_NAMES[k]} changed from ${show(k, e[k])} to ${show(k, next[k])}`);
     if (req.kind !== 'other' && next.date !== e.date) {
       const timing = submittedLeadTime(next.date, req.submittedAt);
-      req.late = timing.late;
-      log('Lead time rechecked: ' + (req.late ? 'Late request' : timing.past ? 'Event before submission' : 'On time'));
+      if (!timing.past) req.late = timing.late;
+      const leadResult = timing.past ? 'Event before submission' : req.late ? 'Late request' : 'On time';
+      log('Lead time rechecked: ' + leadResult);
     }
     req.event = next; ui.editing = false; ui.draft = null;
     commit();
@@ -178,6 +179,9 @@ export function staffRequest(ctx) {
     ui.msg = ''; commit();
   };
   const jobLabel = id => { const j = req.jobs.find(x => x.id === id); return j ? svc(j.service).short : ''; };
+  const needsAnswerText = () => req.jobs.some(j => j.id === ui.about && !openLane(j))
+    ? 'This needs an answer. Sending the reply reopens this part.' : 'This needs an answer';
+  const needsAnswerLabel = h('span', null, needsAnswerText());
   const thread = h('section', { class: 'surface stack', id: 'thread' },
     h('h2', null, 'Reply'),
     req.thread.length ? h('ul', { class: 'thread' }, req.thread.map(t => h('li', { class: t.kind === 'note' ? 'private' : t.role === 'staff' ? 'from-staff' : 'from-you', 'data-test': 'thread-' + t.kind },
@@ -194,10 +198,11 @@ export function staffRequest(ctx) {
       const check = document.getElementById('reply-needs-answer');
       check.checked = ui.needsAnswer;
       check.disabled = !ui.about;
+      needsAnswerLabel.textContent = needsAnswerText();
     })),
     req.jobs.length > 0 && h('label', {class:'choice'},
       h('input', {id:'reply-needs-answer', type:'checkbox', disabled:!ui.about, checked:ui.needsAnswer, onchange:ev=>{ui.needsAnswer=ev.target.checked;}}),
-      'This needs an answer'),
+      needsAnswerLabel),
     h('div', { class: 'row wrap' },
       h('button', { class: 'btn primary', type: 'button', id: 'btn-reply', 'data-test': 'reply-send', onclick: post('reply') }, 'Reply to requester'),
       h('button', { class: 'btn', type: 'button', id: 'btn-note', 'data-test': 'note-save', onclick: post('note') }, 'Save private note')));

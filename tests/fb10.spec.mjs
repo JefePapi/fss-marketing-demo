@@ -81,6 +81,21 @@ test('Staff requests an answer in one tap and previews the email', async ({ page
   await expect(page.locator('#status-id')).toHaveText(seedNumber(106));
 });
 
+test('Needs an answer warns before the reply reopens a closed part', async ({ page }) => {
+  await page.goto('./#/staff/' + seedNumber(108));
+  const status = laneStatus(page, 'flash');
+  const needsAnswer = page.locator('#reply-needs-answer');
+  await expect(status).toHaveValue('done');
+  await page.locator('#thread-about').selectOption({ label: 'Flash magazine listing' });
+  await expect(needsAnswer).toHaveAccessibleName(/Sending the reply reopens this part/);
+  await needsAnswer.check();
+  await expect(status).toHaveValue('done');
+  await page.locator('#thread-text').fill('Can you confirm the listing?');
+  await page.locator('#btn-reply').click();
+  await expect(status).toHaveValue('waiting');
+  await expect(needsAnswer).toHaveAccessibleName('This needs an answer');
+});
+
 test('Bare staff landing follows the person while explicit team and view stay selected', async ({ page }) => {
   await page.goto('./#/');
   await page.locator('#staff-toggle').click();
@@ -186,6 +201,41 @@ test('Done includes seven seeds and finished matching search results', async ({ 
   await expect(page.locator('[data-test=my-request]').filter({hasText:/Holiday Market Trip.*Complete/})).toBeVisible();
 });
 
+test('Done lists the newest finished requests first', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 4, 12));
+  await page.goto('./#/staff?team=all&show=done');
+  const cards = page.locator('[data-test=queue-card]');
+  await expect(cards).toHaveCount(7);
+  const ids = await cards.evaluateAll(rows => rows.map(row => row.dataset.request.slice(-4)));
+  expect(ids).toEqual(['0124', '0116', '0111', '0108', '0128', '0129', '0119']);
+});
+
+for (const tab of ['mine', 'unassigned']) {
+  test(`Finished search matches are reachable from ${tab}`, async ({ page }) => {
+    await page.goto('./#/staff?team=all&show=' + tab);
+    await expect(page.locator('#show-' + tab)).toHaveAttribute('aria-current', 'true');
+    const search = page.locator('#queue-search');
+    await search.fill('Holiday Market Trip');
+    await expect(card(page, 'Holiday Market Trip')).toHaveCount(0);
+    await page.locator('#queue-more').click();
+    await expect(page.locator('#show-done')).toHaveAttribute('aria-current', 'true');
+    await expect(search).toHaveValue('Holiday Market Trip');
+    await expect(card(page, 'Holiday Market Trip')).toBeVisible();
+  });
+}
+
+test('Declined filter keeps requests with open parts visible', async ({ page }) => {
+  await page.goto('./#/staff?team=all&show=open');
+  const search = page.locator('#queue-search');
+  await search.fill('Family Bowling Day');
+  const request = card(page, 'Family Bowling Day').filter({ hasText: 'Flash: Declined' });
+  await expect(request).toBeVisible();
+  await page.locator('#queue-status').selectOption('declined');
+  await expect(request).toBeVisible();
+  await expect(search).toHaveValue('Family Bowling Day');
+  await expect(page.locator('#show-all')).toHaveAttribute('aria-current', 'true');
+});
+
 test('Facility combines with team and Done, including in the CSV', async ({ page }) => {
   await page.goto('./#/staff?show=all');
   const facility = page.locator('#queue-facility');
@@ -270,6 +320,32 @@ test('Lead-time hint changes with the date, and staff date edits update the cale
   await page.locator('#export-csv').click();
   const csv = await readFile(await (await pending).path(), 'utf8');
   expect(csv.split(/\r?\n/).find(line => line.includes(id))).toContain('On Time');
+});
+
+test('Staff date edit uses the submitted day for the 60-day cutoff', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 4, 12));
+  await page.goto('./#/staff/MKT-26-0112');
+  const late = page.locator('.pill').filter({ hasText: /^Late request$/ });
+  await expect(late).toBeVisible();
+  await page.locator('#facts-edit').click();
+  await page.locator('#f-date').fill('2027-02-01');
+  await page.locator('#facts-save').click();
+  await expect(page.locator('#lead-fact')).toHaveText('Sent 60 days before the event. Sample rule: 60.');
+  await expect(late).toHaveCount(0);
+  await page.locator('#history summary').click();
+  await expect(page.locator('#history')).toContainText('Lead time rechecked: On time');
+});
+
+test('Moving an event before the submitted day keeps its Late flag', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 4, 12));
+  await page.goto('./#/staff/MKT-26-0112');
+  const late = page.locator('.pill').filter({ hasText: /^Late request$/ });
+  await expect(late).toBeVisible();
+  await page.locator('#facts-edit').click();
+  await page.locator('#f-date').fill('2026-12-02');
+  await page.locator('#facts-save').click();
+  await expect(page.locator('#lead-fact')).toHaveText('Sent 1 day after the event. Sample rule: 60.');
+  await expect(late).toBeVisible();
 });
 
 for (const theme of ['a','a-light','b','c','current']) {
