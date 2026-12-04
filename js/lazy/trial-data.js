@@ -142,7 +142,10 @@ export function trialDataCard(ctx) {
     if (!file) return;
     let data;
     if (/\.json$/i.test(file.name) && file.size <= MAX_TRIAL_BYTES) {
-      try { data = readTrial(file.name, file.size, await file.text()); } catch { /* Unreadable file. */ }
+      try {
+        const source = new TextDecoder('utf-8', {fatal:true}).decode(await file.arrayBuffer());
+        data = readTrial(file.name, file.size, source);
+      } catch { /* Unreadable file. */ }
     }
     if (!button.isConnected) return;
     if (!data) return say(refused);

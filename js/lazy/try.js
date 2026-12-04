@@ -102,10 +102,10 @@ export function tryView(ctx) {
             ctx.go(href);
           }
         }}, name);
-        const tick = h('input', {id:key, type:'checkbox', checked:!!progress[key], onchange: event => {
+        const tick = h('input', {id:key, type:'checkbox', checked:!!progress[key], 'aria-describedby':key + '-step', onchange: event => {
           store.pref('guideProgress', {...store.pref('guideProgress'), [key]:event.target.checked});
         }});
-        return h('li', {class:'try-step'}, h('p', null, sentence),
+        return h('li', {class:'try-step'}, h('p', {id:key + '-step'}, sentence),
           h('div', {class:'row wrap'}, link, h('label', {class:'try-tick', for:key}, tick, 'Tried it')));
       }))));
   return page(

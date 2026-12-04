@@ -49,7 +49,7 @@ export function practiceButton(ctx) {
     await store.withDataLock(() => {
       store.syncLatest();
       if (store.requests().some(req => req.practice)) return;
-      for (const req of practiceRequests(ctx.now)) store.add(req, ctx.now, saved => {
+      store.addMany(practiceRequests(ctx.now), ctx.now, saved => {
         received(saved);
         if (saved.jobs[0].status === 'done') requesterEmail(saved, 'complete');
       });

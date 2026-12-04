@@ -1,5 +1,5 @@
 // Hash router and page shell. No network calls anywhere in this app.
-import { h, select, closeSheet, confirmSheet, closeConfirmation, preserveViewPosition, toast } from './ui.js';
+import { h, select, closeSheet, closeConfirmation, preserveViewPosition, toast } from './ui.js';
 import { THEMES, currentTheme, setTheme, initTheme, themeStepArt, themeBrand } from './theme.js';
 import { mailFor, mailUnread } from './actions.js';
 import { initFeedbackControls } from './feedback-controls.js';

@@ -229,7 +229,10 @@ export function replaceTrial(data) {
       if (!storage || storage.getItem(STORE_KEY) !== persisted) return false;
       storage.setItem(STORE_KEY, raw);
     } catch { return false; }
-    install(raw);
+    state = saved;
+    persisted = raw;
+    persistedRevision = saved.revision;
+    setActivities(saved.activities);
     return true;
   });
 }
@@ -248,16 +251,24 @@ export const requests = () => state.requests;
 export const find = id => state.requests.find(r => r.id === id);
 export const exampleId = () => state.requests[0].id;
 export const peekId = (now = new Date()) => makeId(state.counter, now);
-export function add(req, now = new Date(), prepare) {
+export function addMany(rows, now, prepare) {
   syncLatest();
-  const area = eventArea(req.event);
-  req.event.areaId = area?.id || '';
-  req.event.areaName = area?.name || '';
-  req.id = makeId(state.counter++, now);
-  prepare?.(req);
-  state.requests.push(req);
+  const added = rows.map((req, index) => {
+    const area = eventArea(req.event);
+    req.event.areaId = area?.id || '';
+    req.event.areaName = area?.name || '';
+    req.id = makeId(state.counter + index, now);
+    prepare?.(req);
+    return req;
+  });
+  state.counter += added.length;
+  state.requests.push(...added);
   persist();
-  return req;
+  return added;
+}
+
+export function add(req, now = new Date(), prepare) {
+  return addMany([req], now, prepare)[0];
 }
 
 // Windows keep their own role. Local preferences seed new windows.

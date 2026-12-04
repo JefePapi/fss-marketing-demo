@@ -2,10 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mailFor, mailUnread, received, ownerEmail } from '../js/actions.js';
 import { createHash } from 'node:crypto';
-import { buildSeeds, holidayMap } from '../js/seed.js';
-import { calWindow } from '../js/model.js';
+import { buildActivities, buildSeeds, FIRST_SEED, holidayMap } from '../js/seed.js';
+import { calWindow, makeId } from '../js/model.js';
 import { exportRows, toCSV, toXLS, toICS } from '../js/export.js';
-import { HEADERS, EXTRA_HEADERS, OUTSIDE, STORE_KEY } from '../js/config.js';
+import { HEADERS, EXTRA_HEADERS, OUTSIDE, STORE_KEY, VERSION } from '../js/config.js';
+import { addedRequests, MAX_TRIAL_BYTES, readTrial, trialCopy } from '../js/lazy/trial-data.js';
+import { practiceRequests } from '../js/lazy/practice.js';
 import * as store from '../js/store.js';
 
 test('a stale write refreshes from the later revision and is refused', async t => {
@@ -92,4 +94,83 @@ test('all three calendar files are byte-identical with only the 36 merged-main s
   assert.equal(sha256(toCSV(rows)), 'fa8cb2e4bd49fbae97f6b0f8e36c2517696589f6955b1b4024f1b51c3f30bfa5');
   assert.equal(sha256(toXLS(rows)), 'ebe5fe874113040513a6012970a9cf13b17f8f63ac3849571cb402b82a84a3df');
   assert.equal(sha256(toICS(requests,win,now)), '48b717da827af352a197f77abbc96e3200d78e67fd6f4a425632d1b737117409');
+});
+
+test('the trial file exports attachment names, round-trips valid data and rejects wrong formats', () => {
+  const now = new Date(2026, 11, 4);
+  const rows = buildSeeds(now);
+  rows[0].files.push({id:'local-bytes-id', name:'sample.png', size:3, type:'image/png'});
+  rows[0].thread[0].files = rows[0].files;
+  const copy = trialCopy(rows, buildActivities(now), FIRST_SEED + rows.length, now);
+  const serialized = JSON.stringify(copy);
+  const read = ({name = 'trial.json', bytes = Buffer.byteLength(serialized), source = serialized} = {}) => readTrial(name, bytes, source);
+  assert.deepEqual(read(), JSON.parse(serialized));
+  assert.equal(serialized.includes('local-bytes-id'), false);
+  assert.equal(read().requests[0].thread[0].files[0].name, 'sample.png');
+  assert.equal(read({name:'trial.csv'}), null);
+  assert.equal(read({source:'title,number'}), null);
+  assert.equal(read({bytes:MAX_TRIAL_BYTES + 1}), null);
+  const invalid = [
+    data => { data.version++; },
+    data => { data.format = 'other'; },
+    data => { data.counter--; },
+    data => { data.requests.at(-1).id = makeId(data.counter, now); },
+    data => { data.requests[0].id = data.requests[1].id; },
+    data => { data.requests[0].requester.email = []; },
+    data => { data.requests[0].event.date = '2026-02-31'; },
+    data => { data.requests[0].jobs[0].details = []; },
+    data => { data.requests[0].jobs[0].service = 'unknown'; },
+    data => { data.requests[0].thread[0].files[0].id = 'forged-id'; },
+    data => { data.requests[0].outbox = [{to:[null]}]; },
+    data => { data.requests[0].mergedInto = data.requests[1].id; data.requests[1].mergedInto = data.requests[0].id; },
+    data => { data.activities[0].areas[0].info.week[0] = 123; },
+  ];
+  for (const change of invalid) {
+    const data = JSON.parse(serialized);
+    change(data);
+    assert.equal(read({source:JSON.stringify(data)}), null, change.toString());
+  }
+});
+
+test('practice fixtures are separate from the 36 fresh samples and survive a trial round trip', () => {
+  const now = new Date(2026, 11, 4);
+  const seeds = buildSeeds(now);
+  const extra = practiceRequests(now);
+  for (const [index, request] of extra.entries()) request.id = makeId(FIRST_SEED + seeds.length + index, now);
+  const serialized = JSON.stringify(trialCopy([...seeds, ...extra], buildActivities(now), FIRST_SEED + 41, now));
+  assert.equal(buildSeeds(now).length, 36);
+  assert.equal(extra.length, 5);
+  assert.equal(extra.filter(r => r.event.facilityId === OUTSIDE).length, 2);
+  assert.equal(extra.filter(r => r.log.length > 5).length, 1);
+  assert.equal(addedRequests(readTrial('trial.json', Buffer.byteLength(serialized), serialized).requests).length, 5);
+});
+
+test('loading preserves the counter, refuses a failed write and keeps an unreadable copy aside', async t => {
+  const values = new Map();
+  let block = false;
+  const storage = {
+    getItem: key => values.get(key) ?? null,
+    setItem: (key, value) => { if (block) throw Error('Storage full'); values.set(key, value); },
+    removeItem: key => values.delete(key),
+  };
+  Object.defineProperty(globalThis, 'localStorage', {configurable:true, value:storage});
+  t.after(() => delete globalThis.localStorage);
+  const now = new Date(2026, 11, 4);
+  const old = JSON.stringify({version:0, requests:[{title:'Older work'}]});
+  storage.setItem(STORE_KEY, old);
+  store.init(now);
+  assert.equal(JSON.parse(storage.getItem(STORE_KEY + '.unreadable')), old);
+  assert.equal(store.hasUnreadableCopy(), true);
+  const requests = buildSeeds(now);
+  requests[0].event.title = 'Restored work';
+  const data = {version:VERSION, requests, activities:buildActivities(now), counter:300};
+  const before = storage.getItem(STORE_KEY);
+  block = true;
+  assert.equal(await store.replaceTrial(data), false);
+  assert.equal(storage.getItem(STORE_KEY), before);
+  assert.notEqual(store.requests()[0].event.title, 'Restored work');
+  block = false;
+  assert.equal(await store.replaceTrial(data), true);
+  assert.equal(store.requests()[0].event.title, 'Restored work');
+  assert.equal(store.peekId(now), makeId(300, now));
 });

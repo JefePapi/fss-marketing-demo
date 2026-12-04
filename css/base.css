@@ -185,7 +185,7 @@ html:not([data-theme=current]) [data-test=area-today][data-open="1"] { color:var
   #app :is(.lens,.glass,.surface,.card) { overflow:visible; border-color:#bbb; break-inside:auto }
   #app :is(.lens,.glass)::before,#app :is(.lens,.glass)::after { display:none!important }
   #demo-banner,#site-footer { position:static; display:block!important; border:0; padding:6pt 0; text-align:left }
-  .site-head,.foot-links,.atmo,#trial-bar,#stale-note,.sheet-wrap,nav,button,form,input,textarea,select,
+  .site-head,.foot-links,.atmo,#trial-bar,#stale-note,#trial-data-note,.sheet-wrap,nav,button,form,input,textarea,select,
   #app :is(.btn,.tabs,.request-tools,.file-picker,.field:has(input,textarea,select)),
   #app :is(#filters,#download-menu,#share-box,#email-log,#activity-card,#see-as-requester,#open-calendar),
   #app :is(label:has(input),section:has(#merge-into,#related-input)) { display:none!important }
@@ -204,5 +204,7 @@ html:not([data-theme=current]) [data-test=area-today][data-open="1"] { color:var
 @media (max-width:600px) {
   #trial-bar { display:block }
   .trial-actions { column-gap:8px }
+  #trial-bar #role-switch { flex:none; padding:4px 8px }
+  #trial-bar :is(#role-switch,#nav-mail,#try-link) { font:600 12px/1.15 system-ui,sans-serif }
   #role-now { display:block }
 }

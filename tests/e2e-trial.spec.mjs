@@ -632,3 +632,278 @@ test('M6 queue shows the retry message when the module returns 404', async ({pag
   await expect(at(page, 'demo-banner')).toBeVisible();
   await expect(at(page, 'site-footer')).toBeVisible();
 });
+
+const guide = page => page.locator('[data-test=try-path]').first();
+const trialFile = (name, buffer) => ({name, mimeType:'application/json', buffer});
+const requestCards = page => at(page, 'queue-list').locator('[data-test=queue-card]');
+
+test('trial guide opens from Home and About, keeps ticks and starts the chosen role in every design', async ({page}) => {
+  for (const design of ['a','a-light','b','c','current']) {
+    await page.goto('./?theme=' + design + '#/');
+    const link = at(page, 'try-link');
+    await expect(link).toHaveText(design === 'a' ? 'New here? Try the whole process, step by step' : 'Guide');
+    expect((await link.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await link.click();
+    await expect(page.getByRole('heading', {level:1})).toHaveText('Try the whole process');
+    await expect(at(page, 'try-link')).toHaveText('Guide');
+    await expect(at(page, 'demo-banner')).toBeVisible();
+    await expect(at(page, 'site-footer')).toBeVisible();
+    await expect(page.locator('[data-test=try-role]')).toHaveCount(8);
+    await expect(page.locator('[data-test=try-path]')).toHaveCount(8);
+    expect(await page.locator('.try-step .btn,.try-tick').evaluateAll(elements =>
+      elements.every(el => el.getBoundingClientRect().height >= 44))).toBe(true);
+    await page.emulateMedia({media:'print'});
+    await expect(at(page, 'trial-bar')).toBeHidden();
+    await expect(at(page, 'demo-banner')).toBeVisible();
+    await expect(at(page, 'site-footer')).toBeVisible();
+    await expect(guide(page).locator('li').last()).toContainText('Print the request');
+    await expect(page.getByRole('button', {name:'Print this guide'})).toBeHidden();
+    await page.emulateMedia({media:'screen'});
+    const tick = guide(page).getByRole('checkbox').first();
+    await tick.check();
+    await page.reload();
+    await expect(tick).toBeChecked();
+    await page.locator('[data-test=try-role]').getByText('Marketing — Flash', {exact:true}).click();
+    await expect(page.getByRole('heading', {name:'Flash queue'})).toBeVisible();
+    await expect(at(page, 'role-now')).toHaveText('Marketing — Priya Nair (Flash)');
+    await at(page, 'try-link').click();
+    await page.locator('[data-test=try-role]').getByText('Marketing lead (all teams)', {exact:true}).click();
+    await expect(at(page, 'team-all')).toHaveAttribute('aria-current', 'true');
+    await at(page, 'about-link').click();
+    await page.getByRole('link', {name:'Try the whole process'}).click();
+    await expect(guide(page)).toBeVisible();
+  }
+});
+
+test('trial guide retries a failed lazy load without losing the demo shell', async ({page}) => {
+  await page.route('**/js/lazy/try.js', route => route.abort());
+  await page.goto('./#/');
+  await at(page, 'try-link').click();
+  await expect(page.getByRole('button', {name:'Page could not load. Try again'})).toBeVisible();
+  await expect(at(page, 'demo-banner')).toBeVisible();
+  await expect(at(page, 'site-footer')).toBeVisible();
+});
+
+test('trial guide walk-through one goes from one request for three teams to Complete', async ({page:requester, context}, testInfo) => {
+  const desktop = testInfo.project.name === 'desktop';
+  const staff = desktop ? await context.newPage() : requester;
+  const step = async (target, index, locator) => {
+    await at(target, 'try-link').click();
+    await guide(target).locator('li').nth(index - 1).getByRole('link').click();
+    if (locator) await expect(locator).toBeVisible();
+  };
+  const openMail = async (page, trigger, name) => {
+    await page.locator(`[data-test=mail-item][data-trigger="${trigger}"]`).first().click();
+    await expect(preview(page)).toContainText(name);
+    await preview(page).getByRole('link', {name:'Open your request'}).click();
+  };
+  await requester.goto('./?theme=a#/');
+  await step(requester, 1, at(requester, 'start-request'));
+  await at(requester, 'start-request').click();
+  await at(requester, 'fill-sample').click();
+  await at(requester, 'btn-next').click();
+  await step(requester, 2, at(requester, 'f-date'));
+  const day = await requester.evaluate(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 14);
+    return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+  });
+  const title = 'Sample guide event';
+  await at(requester, 'f-title').fill(title);
+  await at(requester, 'f-date').fill(day);
+  await at(requester, 'btn-next').click();
+  await step(requester, 3, at(requester, 'svc-print'));
+  for (const service of ['print','flash','sponsorship']) await at(requester, 'svc-' + service).check();
+  await at(requester, 'f-files').setInputFiles({name:'sample.png', mimeType:'image/png', buffer:Buffer.from('sample')});
+  await at(requester, 'btn-next').click();
+  await at(requester, 'btn-send').click();
+  const id = await at(requester, 'confirmation-number').innerText();
+  await step(requester, 4, requester.getByRole('heading', {name:'Demo mailbox'}));
+  await openMail(requester, 'received', 'Teams told: Design, Flash, Sponsorship');
+
+  if (desktop) await staff.goto('./?theme=a#/');
+  await step(staff, 5, card(staff, id));
+  await expect(card(staff, id)).toContainText('Late request');
+  await step(staff, 6, at(staff, 'staff-request-id'));
+  await lane(staff, 'print').getByRole('button', {name:'Take it'}).click();
+  await at(staff, 'req-priority').selectOption('high');
+  await step(staff, 7, at(staff, 'thread-text'));
+  await ask(staff, 'Flyers or posters', 'Which sizes do you want, and how many?');
+  await step(staff, 8, at(staff, 'collab-add'));
+  await at(staff, 'collab-add').selectOption('taylor');
+  await step(requester, 9, requester.getByRole('heading', {name:'Demo mailbox'}));
+  await openMail(requester, 'staff-reply', 'Which sizes do you want, and how many?');
+  await at(requester, 'status-message').fill('Sample answer: 25 A4.');
+  await at(requester, 'status-send').click();
+  await expect(at(requester, 'needs-you')).toHaveCount(0);
+
+  await step(staff, 10, card(staff, id));
+  await card(staff, id).click();
+  await expect(lane(staff, 'print').locator('[data-test=lane-status]')).toHaveValue('inprogress');
+  await at(staff, 'thread-files').setInputFiles({name:'proof.txt', mimeType:'text/plain', buffer:Buffer.from('Sample proof')});
+  await at(staff, 'thread-text').fill('Proof attached');
+  await at(staff, 'btn-reply').click();
+  await expect(at(staff, 'thread')).toContainText('Proof attached');
+  await step(staff, 11, card(staff, id));
+  await card(staff, id).click();
+  await lane(staff, 'flash').getByRole('button', {name:'Take it'}).click();
+  await lane(staff, 'flash').locator('[data-test=lane-status]').selectOption('done');
+  await step(staff, 12, card(staff, id));
+  await card(staff, id).click();
+  await lane(staff, 'sponsorship').getByRole('button', {name:'Take it'}).click();
+  await lane(staff, 'sponsorship').locator('[data-test=lane-status]').selectOption('declined');
+  await lane(staff, 'sponsorship').locator('[data-test=lane-reason]').fill('The sample slots are full.');
+  await lane(staff, 'sponsorship').locator('[data-test=lane-reason]').blur();
+  await step(staff, 13, at(staff, 'cal-status'));
+  await lane(staff, 'print').locator('[data-test=lane-status]').selectOption('done');
+  await at(staff, 'cal-status').selectOption('good');
+  await step(staff, 14, card(staff, id));
+  await expect(at(staff, 'show-done')).toHaveAttribute('aria-current', 'true');
+  await at(staff, 'show-open').click();
+  await at(staff, 'queue-search').fill(title);
+  await at(staff, 'queue-more').click();
+  await expect(card(staff, id)).toBeVisible();
+  await step(requester, 15, requester.getByRole('heading', {name:'Demo mailbox'}));
+  await openMail(requester, 'complete', 'Your request is finished');
+  await expect(at(requester, 'app')).toContainText('Complete');
+  await expect(at(requester, 'app')).toContainText('The sample slots are full.');
+  await expect(at(requester, 'app')).toContainText('proof.txt');
+  await step(requester, 16, at(requester, 'download-toggle'));
+  await at(requester, 'download-toggle').click();
+  const exportDone = requester.waitForEvent('download');
+  await at(requester, 'export-csv').click();
+  const csv = await readFile(await (await exportDone).path(), 'utf8');
+  expect(csv.split('\r\n').find(row => row.endsWith('"' + id + '"'))).toContain(title);
+  await step(requester, 17, at(requester, 'print-request'));
+  await requester.evaluate(() => { window.print = () => { window.printed = true; }; });
+  await at(requester, 'print-request').click();
+  expect(await requester.evaluate(() => window.printed)).toBe(true);
+});
+
+test('trial files round-trip two requests and reject malformed input without a write', async ({page}) => {
+  const title = '<b>Sample saved text</b>';
+  await page.goto('./?theme=a#/request');
+  const first = await sendEvent(page, {title, org:'Sample Scouts'});
+  await expect(at(page, 'storage-limit-note')).toContainText('Other people and other devices cannot see it.');
+  await at(page, 'sent-another').click();
+  const second = await sendEvent(page, {title:'Second sample saved event'});
+  await at(page, 'try-link').click();
+  await expect(at(page, 'trial-count')).toHaveText('2');
+  const save = page.waitForEvent('download');
+  await at(page, 'trial-save').click();
+  const download = await save;
+  expect(download.suggestedFilename()).toMatch(/\.json$/);
+  const bytes = await readFile(await download.path());
+  const data = JSON.parse(bytes);
+  expect(Object.keys(data).sort()).toEqual(['activities','counter','format','requests','savedAt','version']);
+  await at(page, 'reset-demo').click();
+  await expect(preview(page)).toContainText('2 requests you added');
+  const beforeReset = page.waitForEvent('download');
+  await at(page, 'reset-save-first').click();
+  expect((await beforeReset).suggestedFilename()).toMatch(/\.json$/);
+  await at(page, 'confirm-yes').click();
+  await expect(at(page, 'trial-count')).toHaveText('0');
+  await page.goto('./#/staff?show=all');
+  await expect(requestCards(page)).toHaveCount(36);
+
+  await at(page, 'about-link').click();
+  const picker = page.locator('input[accept=".json,application/json"]');
+  const old = await page.evaluate(key => localStorage.getItem(key), STORE_KEY);
+  const broken = structuredClone(data);
+  broken.requests[0].jobs[0].details = [];
+  for (const invalid of [trialFile('x.csv', bytes), trialFile('x.json', Buffer.from(JSON.stringify(broken))),
+    trialFile('large.json', Buffer.alloc(2 * 1024 * 1024 + 1))]) {
+    await picker.setInputFiles(invalid);
+    await expect(at(page, 'app')).toContainText('That file is not a saved copy from this demo. Nothing was changed.');
+    expect(await page.evaluate(key => localStorage.getItem(key), STORE_KEY)).toBe(old);
+  }
+  await picker.setInputFiles(trialFile('saved.json', bytes));
+  await expect(preview(page)).toContainText('2 requests you added');
+  await expect(preview(page)).toContainText('Load the copy saved');
+  await at(page, 'confirm-yes').click();
+  await expect(at(page, 'trial-count')).toHaveText('2');
+
+  await page.goto('./#/staff?show=all');
+  await expect(requestCards(page)).toHaveCount(38);
+  await expect(card(page, first)).toContainText(title);
+  await expect(card(page, first).locator('b')).toHaveCount(0);
+  await expect(card(page, second)).toBeVisible();
+  await page.goto('./#/calendar?view=list');
+  await at(page, 'download-toggle').click();
+  const exported = page.waitForEvent('download');
+  await at(page, 'export-csv').click();
+  const csv = await readFile(await (await exported).path(), 'utf8');
+  expect(csv).toContain(first);
+  expect(csv).toContain(second);
+  await page.goto('./#/status');
+  await at(page, 'forgot-email').fill('jordan.hale@example.com');
+  await at(page, 'forgot-go').click();
+  for (const id of [first, second]) await expect(page.locator(`[data-test=my-request][href="#/status/${id}"]`)).toBeVisible();
+  await page.goto('./#/request');
+  const third = await sendEvent(page);
+  expect(data.requests.map(r => r.id)).not.toContain(third);
+});
+
+test('practice requests add once, support staff tools and merge, and reset to 36', async ({page}) => {
+  await page.goto('./?theme=a#/staff?show=all');
+  await expect(requestCards(page)).toHaveCount(36);
+  const normal = await firstSample(page);
+  await at(page, 'try-link').click();
+  await at(page, 'practice-add').click();
+  await expect(at(page, 'practice-add')).toHaveText('Added');
+  await expect(at(page, 'practice-add')).toBeDisabled();
+  await page.goto('./#/staff?show=all');
+  await expect(requestCards(page)).toHaveCount(41);
+  await at(page, 'queue-facility').selectOption({label:'Outside customers'});
+  await expect(requestCards(page)).toHaveCount(2);
+  const outside = await requestCards(page).filter({hasText:'Sample Scouts open day'}).getAttribute('data-request');
+  await at(page, 'queue-facility').selectOption('');
+  for (const id of [normal, outside]) {
+    await card(page, id).click();
+    await expect(at(page, 'req-priority')).toBeVisible();
+    await at(page, 'req-priority').selectOption('high');
+    await expect(lane(page, 'print').locator('[data-test=lane-status]')).toBeVisible();
+    await expect(lane(page, 'print').locator('[data-test=lane-owner]')).toBeVisible();
+    await expect(at(page, 'thread-files')).toBeVisible();
+    await expect(at(page, 'collab-add')).toBeVisible();
+    await expect(at(page, 'merge-into')).toBeVisible();
+    await at(page, 'history').locator('summary').click();
+    await expect(at(page, 'history').locator('li').first()).toBeVisible();
+    await page.goto('./#/staff?show=all');
+  }
+
+  await at(page, 'show-done').click();
+  await requestCards(page).filter({hasText:'Sample reading display (practice)'}).click();
+  await at(page, 'history').locator('summary').click();
+  expect(await at(page, 'history').locator('li').count()).toBeGreaterThan(5);
+  await expect(at(page, 'thread')).toContainText('What time does the display open?');
+  await expect(at(page, 'thread')).toContainText('The display opens at 10.');
+  await expect(at(page, 'collaborators')).toContainText('Maya Chen');
+
+  await page.goto('./#/staff?show=all');
+  const sourceCard = requestCards(page).filter({hasText:'Sample art show duplicate (practice)'});
+  const source = await sourceCard.getAttribute('data-request');
+  const target = await requestCards(page).filter({hasText:'Sample art show (practice)'}).getAttribute('data-request');
+  await sourceCard.click();
+  await at(page, 'merge-into').fill(target);
+  await at(page, 'merge-go').click();
+  await at(page, 'confirm-yes').click();
+  await expect(at(page, 'merged-note')).toContainText(source);
+  await expect(at(page, 'staff-request-id')).toHaveText(target);
+  await page.goto('./#/staff?show=all');
+  await expect(card(page, source)).toHaveCount(0);
+  await expect(card(page, target)).toBeVisible();
+  await at(page, 'reset-demo-staff').click();
+  await at(page, 'confirm-yes').click();
+  await expect(requestCards(page)).toHaveCount(36);
+  await at(page, 'try-link').click();
+  await expect(at(page, 'practice-add')).toBeEnabled();
+});
+
+test('an unreadable prior trial snapshot is kept and identified on screen', async ({page}) => {
+  const raw = JSON.stringify({version:0, requests:[{title:'Older sample work'}]});
+  await page.addInitScript(({key, raw}) => localStorage.setItem(key, raw), {key:STORE_KEY,raw});
+  await page.goto('./#/try');
+  await expect(at(page, 'trial-data-note')).toContainText('The old copy is kept in this browser.');
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key + '.unreadable')), STORE_KEY)).toBe(raw);
+});
