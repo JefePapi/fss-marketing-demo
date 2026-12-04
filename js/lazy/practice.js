@@ -2,7 +2,7 @@ import { OUTSIDE, OUTSIDE_SECTION } from '../config.js';
 import { addDays, ymd, newJob } from '../model.js';
 import { received, requesterEmail, setLaneStatus } from '../actions.js';
 import * as store from '../store.js';
-import { h } from '../ui.js';
+import { h, toast } from '../ui.js';
 
 export function practiceRequests(now) {
   const at = now.toISOString();
@@ -46,14 +46,15 @@ export function practiceButton(ctx) {
   const added = store.requests().some(req => req.practice);
   return h('button', {class:'btn', type:'button', id:'practice-add', disabled:added, onclick:async event => {
     event.currentTarget.disabled = true;
-    await store.withDataLock(() => {
+    const added = await store.withDataLock(() => {
       store.syncLatest();
       if (store.requests().some(req => req.practice)) return;
-      store.addMany(practiceRequests(ctx.now), ctx.now, saved => {
+      return store.addMany(practiceRequests(ctx.now), ctx.now, saved => {
         received(saved);
         if (saved.jobs[0].status === 'done') requesterEmail(saved, 'complete');
-      });
+      }, true);
     });
+    if (added === null) toast('Practice requests could not be saved in this browser.');
     ctx.refresh();
   }}, added ? 'Added' : 'Add practice requests');
 }

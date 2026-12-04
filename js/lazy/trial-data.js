@@ -1,9 +1,10 @@
 import { h, confirmSheet, toast } from '../ui.js';
-import { activities, VERSION, CAL_STATUS, JOB_STATUS, SIZES, TEAMS, svc } from '../config.js';
+import { activities, VERSION, CAL_STATUS, JOB_STATUS, OUTSIDE, SIZES, TEAMS, svc } from '../config.js';
 import { fmtStamp, isYmd, parseYmd, ymd } from '../model.js';
 import { buildSeeds, FIRST_SEED } from '../seed.js';
 import { download } from '../export.js';
-import { readFileBytes } from '../files.js';
+import { readFileBytes, writeFileBytes } from '../files.js';
+import { validQuantity } from '../views/request.js';
 import * as store from '../store.js';
 
 export const MAX_TRIAL_BYTES = 2 * 1024 * 1024;
@@ -39,7 +40,8 @@ function shape(required, optional = {}) {
       Object.hasOwn(optional, key) && optional[key](value[key]));
 }
 
-const attachments = list(shape({name:text, size:integer, type:text}));
+const fileId = value => text(value) && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value);
+const attachments = list(shape({name:text, size:integer, type:text}, {id:fileId}));
 const entry = shape({at:stamp, who:text, text});
 const contact = shape({name:text, email:text}, {phone:text});
 const event = shape({title:text, description:text, facilityId:text, section:text, date:day, where:text, cost:text}, {
@@ -50,7 +52,7 @@ const calendarStatus = oneOf(...Object.keys(CAL_STATUS));
 const jobStatus = oneOf(...Object.keys(JOB_STATUS));
 const calendar = shape({status:calendarStatus}, {cancelReason:text, type:text, notes:text});
 const details = shape({}, {
-  sizes:list(oneOf(...SIZES)), qty:shape({}, Object.fromEntries(SIZES.map(size => [size, Number.isFinite]))), inHand:day,
+  sizes:list(oneOf(...SIZES)), qty:shape({}, Object.fromEntries(SIZES.map(size => [size, validQuantity]))), inHand:day,
   kinds:texts, breakEven:value => text(value) || Number.isFinite(value), cash:text, items:text,
   page:text, url:text, old:text, new:text, flashSection:text,
 });
@@ -94,8 +96,11 @@ export function readTrial(name, size, source) {
   if (!snapshot(data) || !uniqueBy(data.requests, 'id') || !uniqueBy(data.activities, 'id') ||
       data.activities.length === 0 || data.requests.length < firstAdded - FIRST_SEED || data.counter < firstAdded || data.counter >= 1e9 ||
       data.requests.some(row => serial(row.id) < FIRST_SEED || data.counter <= serial(row.id))) return null;
+  const facilities = new Set(data.activities.map(row => row.id));
   const byId = new Map(data.requests.map(row => [row.id, row]));
   for (const row of data.requests) {
+    const {facilityId} = row.event;
+    if (facilityId !== OUTSIDE && !(row.kind === 'other' && facilityId === '') && !facilities.has(facilityId)) return null;
     const seen = new Set([row.id]);
     let target = row.mergedInto;
     while (target) {
@@ -108,64 +113,48 @@ export function readTrial(name, size, source) {
 }
 
 export function trialCopy(requests, activityRows, counter, now = new Date()) {
-  const metadata = files => files?.map(({name, size, type}) => ({name, size, type}));
+  const metadata = files => files?.map(({name, size, type, id}) => ({name, size, type, ...(fileId(id) && {id})}));
   return {format, version:VERSION, savedAt:now.toISOString(), counter, activities:activityRows,
     requests:requests.map(row => ({...row, files:metadata(row.files),
       thread:row.thread.map(message => ({...message, files:metadata(message.files)}))})),
   };
 }
 
-// Saved copies carry metadata only. Match files within the same request or message
-// and leave ambiguous matches alone.
-async function restoreLocalFiles(requests, localRequests) {
-  const localById = new Map(localRequests.map(row => [row.id, row]));
-  let missing = false;
-  const fileKey = file => JSON.stringify([file.name, file.size, file.type]);
-  function uniqueFiles(files) {
-    const byKey = new Map();
-    for (const file of files) {
-      const key = fileKey(file);
-      byKey.set(key, byKey.has(key) ? null : file);
-    }
-    return byKey;
-  }
-  async function restore(files = [], local = []) {
-    if (!files.length) return;
-    if (!local.length) {
-      missing = true;
-      return;
-    }
-    const savedByKey = uniqueFiles(files);
-    const localByKey = uniqueFiles(local);
-    for (const file of files) {
-      const key = fileKey(file);
-      const match = localByKey.get(key);
-      if (savedByKey.get(key) && match?.id) {
-        const blob = await readFileBytes(match.id);
-        if (blob?.size === file.size && blob.type === file.type) {
-          file.id = match.id;
-          continue;
-        }
-      }
-      missing = true;
-    }
-  }
+// Keep request-scoped links in the same store as the bytes so Reset clears
+// both. Load can find a link even when that request is absent from the demo.
+const localKey = (row, id) => JSON.stringify([row.id, row.submittedAt, id]);
+const requestFiles = row => [row.files, ...row.thread.map(message => message.files)].flatMap(files => files || []);
+const matchesFile = (blob, file) => blob?.name === file.name && blob.size === file.size && blob.type === file.type;
+
+async function rememberLocalFiles(requests) {
   for (const row of requests) {
-    const local = localById.get(row.id);
-    const sameRequest = local?.submittedAt === row.submittedAt ? local : undefined;
-    await restore(row.files, sameRequest?.files);
-    for (const message of row.thread) {
-      if (!message.files?.length) continue;
-      const matches = sameRequest?.thread.filter(candidate =>
-        candidate.at === message.at && candidate.author === message.author && candidate.role === message.role &&
-        candidate.kind === message.kind && candidate.jobId === message.jobId && candidate.text === message.text);
-      await restore(message.files, matches?.length === 1 ? matches[0].files : undefined);
+    for (const file of requestFiles(row)) {
+      if (file.id && matchesFile(await readFileBytes(file.id), file)) {
+        await writeFileBytes(localKey(row, file.id), file.id);
+      }
+    }
+  }
+}
+
+async function restoreLocalFiles(requests) {
+  let missing = false;
+  for (const row of requests) {
+    for (const file of requestFiles(row)) {
+      const id = file.id;
+      if (id && await readFileBytes(localKey(row, id)) === id && matchesFile(await readFileBytes(id), file)) continue;
+      delete file.id;
+      missing = true;
     }
   }
   return missing;
 }
 
 function saveWork() {
+  return store.withDataLock(saveTrial);
+}
+
+async function saveTrial() {
+  store.syncLatest();
   const now = new Date();
   const data = trialCopy(store.requests(), activities(), store.nextCounter(), now);
   const bytes = JSON.stringify(data);
@@ -179,6 +168,7 @@ function saveWork() {
     toast('This test work could not be saved in a file the demo can load.');
     return;
   }
+  await rememberLocalFiles(data.requests);
   download(name, 'application/json', bytes);
 }
 
@@ -206,6 +196,7 @@ export function trialDataCard(ctx) {
     picker.value = '';
     if (!file) return;
     const selection = ++picked;
+    status.hidden = true;
     let data;
     let problem = refused;
     if (file.size > MAX_TRIAL_BYTES) {
@@ -221,9 +212,8 @@ export function trialDataCard(ctx) {
     const {requests, activities:rows, counter, version} = data;
     const count = addedRequests(requests).length;
     const localRequests = store.requests();
-    const missing = await restoreLocalFiles(requests, localRequests);
+    const missing = await restoreLocalFiles(requests);
     if (!button.isConnected || selection !== picked) return;
-    status.hidden = true;
     const note = missing ? ' Some attached files are missing. Saved copies keep only their names.' : '';
     confirmSheet(`Load the copy saved ${fmtStamp(data.savedAt)} with ${countLabel(count)} you added? This replaces the requests and activities in this browser.` + note,
       'Yes, load saved work', async () => {

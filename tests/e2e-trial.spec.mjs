@@ -658,7 +658,7 @@ test('trial guide opens from Home and About, keeps ticks and starts the chosen r
   for (const design of ['a','a-light','b','c','current']) {
     await page.goto('./?theme=' + design + '#/');
     const link = at(page, 'try-link');
-    await expect(link).toHaveText(design === 'a' ? 'New here? Try the whole process, step by step' : 'Guide');
+    await expect(link).toHaveText(design === 'a' ? 'New here? Try the step-by-step guide' : 'Guide');
     expect((await link.boundingBox()).height).toBeGreaterThanOrEqual(44);
     await link.click();
     await expect(page.getByRole('heading', {level:1})).toHaveText('Try the whole process');
@@ -1171,4 +1171,264 @@ test('opening Staff before the design loads keeps the caller form in Marketing',
   }
   await expect(at(page, 'role-now')).toContainText('Marketing');
   await expect(at(page, 'f-bystaff')).toBeVisible();
+});
+
+async function openEventPrinting(page) {
+  await page.goto('./#/request');
+  await at(page, 'fill-sample').click();
+  await at(page, 'btn-next').click();
+  await at(page, 'btn-next').click();
+  await at(page, 'svc-print').check();
+  await at(page, 'f-sizes-A4').check();
+}
+
+const storedWork = page => page.evaluate(key => localStorage.getItem(key), STORE_KEY);
+const sampleText = body => ({name:'same.txt', mimeType:'text/plain', buffer:Buffer.from(body)});
+
+async function downloadAttachment(page, body) {
+  const button = page.locator('[data-test=attachment] [data-test=attachment-download]');
+  await expect(button).toHaveCount(1);
+  const started = page.waitForEvent('download', {timeout:5000});
+  await button.click();
+  expect(await readFile(await (await started).path(), 'utf8')).toBe(body);
+}
+
+async function refuseCopy(page, buffer, stored) {
+  await page.evaluate(key => {
+    window.trialSnapshotWrites = 0;
+    if (window.trialSnapshotObserver) return;
+    window.trialSnapshotObserver = true;
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (name, value) {
+      if (this === localStorage && name === key) window.trialSnapshotWrites++;
+      return set.call(this, name, value);
+    };
+  }, STORE_KEY);
+  await trialPicker(page).setInputFiles(trialFile('crafted.json', buffer));
+  await expect(trialStatus(page)).toHaveText(badCopyMessage, {timeout:4000});
+  await expect(preview(page)).toHaveCount(0);
+  expect(await page.evaluate(() => window.trialSnapshotWrites)).toBe(0);
+  expect(await storedWork(page)).toBe(stored);
+}
+
+test('untouched print quantity stays absent after Send', async ({page}) => {
+  await openEventPrinting(page);
+  await at(page, 'btn-next').press('Enter');
+  await expect(at(page, 'app')).not.toContainText('How many: A4:');
+  await at(page, 'btn-send').press('Enter');
+  const id = await at(page, 'confirmation-number').innerText();
+  expect((await requestData(page, id)).jobs[0].details).toMatchObject({sizes:['A4'], qty:{}});
+  expect((await requestData(page, id)).jobs[0].details.qty).toEqual({});
+});
+
+test('saved print quantities outside 1 to 5000 are refused before any write', async ({page}) => {
+  await page.goto('./#/try');
+  const data = JSON.parse(await downloadTrial(page));
+  const print = data.requests.flatMap(row => row.jobs).find(job => job.service === 'print');
+  const stored = await storedWork(page);
+  for (const value of ['0', '5001', '-3', '1e308', '1e309']) {
+    print.details.qty = {A4:'QUANTITY'};
+    const json = JSON.stringify(data).replace('"QUANTITY"', value);
+    await refuseCopy(page, Buffer.from(json), stored);
+  }
+});
+
+test('a saved request with an unlisted facility is refused before replacing practice work', async ({page}) => {
+  await page.goto('./#/try');
+  const control = await downloadTrial(page);
+  const data = JSON.parse(control);
+  const id = data.requests.find(row => row.event.facilityId === 'fitness').id;
+  data.activities = data.activities.filter(row => row.id !== 'fitness');
+  await at(page, 'practice-add').click();
+  await expect(at(page, 'practice-add')).toHaveText('Added');
+  const stored = await storedWork(page);
+  expect(JSON.parse(stored).requests).toHaveLength(41);
+  await refuseCopy(page, Buffer.from(JSON.stringify(data)), stored);
+  await loadTrial(page, control);
+  await page.goto('./#/staff/' + id);
+  await expect(at(page, 'staff-request-id')).toHaveText(id);
+});
+
+async function blockTrialWrites(page) {
+  await page.evaluate(key => {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (name, value) {
+      if (this === localStorage && (name === key || name === key + '.unreadable')) {
+        throw new DOMException('Sample storage failure', 'QuotaExceededError');
+      }
+      return set.call(this, name, value);
+    };
+  }, STORE_KEY);
+}
+
+test('Reset write failure keeps saved work, the kept-aside copy and attachment bytes', async ({page}) => {
+  await page.goto('./#/request');
+  const id = await sendEvent(page, {attachment:sampleText('KEEP-ME')});
+  const kept = JSON.stringify({version:0, requests:[{title:'Older sample work'}]});
+  await page.evaluate(({key, kept}) => localStorage.setItem(key + '.unreadable', JSON.stringify(kept)), {key:STORE_KEY,kept});
+  await page.goto('./#/about');
+  await page.reload();
+  await expect(at(page, 'trial-data-note')).toBeVisible();
+  const stored = await storedWork(page);
+  await blockTrialWrites(page);
+  await at(page, 'reset-demo').click();
+  await at(page, 'confirm-yes').click();
+  await expect(at(page, 'toast')).toHaveText('Reset could not save the samples. Your work was kept.');
+  expect(await storedWork(page)).toBe(stored);
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key + '.unreadable')), STORE_KEY)).toBe(kept);
+  await page.reload();
+  await page.goto('./#/staff/' + id);
+  await downloadAttachment(page, 'KEEP-ME');
+});
+
+test('Reset write failure preserves the only copy when keeping it aside was blocked', async ({page}) => {
+  const old = JSON.stringify({version:0, requests:[{title:'Older sample work'}]});
+  await page.addInitScript(({key, old}) => {
+    localStorage.setItem(key, old);
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (name, value) {
+      if (this === localStorage && (name === key || name === key + '.unreadable')) {
+        throw new DOMException('Sample storage failure', 'QuotaExceededError');
+      }
+      return set.call(this, name, value);
+    };
+  }, {key:STORE_KEY,old});
+  await page.goto('./#/about');
+  await at(page, 'reset-demo').click();
+  await at(page, 'confirm-yes').click();
+  await expect(at(page, 'toast')).toHaveText('Reset could not save the samples. Your work was kept.');
+  expect(await storedWork(page)).toBe(old);
+  expect(await page.evaluate(key => localStorage.getItem(key + '.unreadable'), STORE_KEY)).toBeNull();
+});
+
+async function mergeInto(page, source, target) {
+  await page.goto('./#/staff/' + source);
+  await at(page, 'merge-into').fill(target);
+  await at(page, 'merge-go').click();
+  await at(page, 'confirm-yes').click();
+  await expect(at(page, 'staff-request-id')).toHaveText(target);
+}
+
+test('loading parallel merge histories keeps the intended bytes for identical file metadata', async ({page}) => {
+  await page.goto('./#/request');
+  const target = await sendEvent(page, {title:'Target sample'});
+  await page.goto('./#/request');
+  const a = await sendEvent(page, {title:'Sample A', attachment:sampleText('AAAA')});
+  await page.goto('./#/request');
+  const b = await sendEvent(page, {title:'Sample B', attachment:sampleText('BBBB')});
+  await page.goto('./#/about');
+  const original = await downloadTrial(page);
+  await mergeInto(page, a, target);
+  await page.goto('./#/about');
+  const savedA = await downloadTrial(page);
+  await loadTrial(page, original);
+  await mergeInto(page, b, target);
+  await downloadAttachment(page, 'BBBB');
+  await page.goto('./#/about');
+  await loadTrial(page, savedA);
+  await page.goto('./#/staff/' + target);
+  await downloadAttachment(page, 'AAAA');
+});
+
+test('a saved attachment ID cannot download bytes under an unrelated request', async ({page}) => {
+  await page.goto('./#/request');
+  const target = await sendEvent(page, {title:'Target sample'});
+  await page.goto('./#/request');
+  const source = await sendEvent(page, {title:'Source sample', attachment:sampleText('AAAA')});
+  await page.goto('./#/about');
+  const data = JSON.parse(await downloadTrial(page));
+  const files = data.requests.find(row => row.id === source).files;
+  expect(files[0].id).toBeTruthy();
+  data.requests.find(row => row.id === target).files = files;
+  await loadTrial(page, Buffer.from(JSON.stringify(data)));
+  await page.goto('./#/staff/' + target);
+  const attachment = page.locator('[data-test=attachment]');
+  await expect(attachment).toContainText('File not kept in saved copies');
+  await expect(attachment.getByRole('button', {name:'Download'})).toHaveCount(0);
+});
+
+test('loading an older and then newer copy keeps attachments without Reset', async ({page}) => {
+  await page.goto('./#/about');
+  const older = await downloadTrial(page);
+  await page.goto('./#/request');
+  const id = await sendEvent(page, {attachment:sampleText('KEEP-ME')});
+  await page.goto('./#/about');
+  const newer = await downloadTrial(page);
+  await loadTrial(page, older);
+  expect(await requestData(page, id)).toBeUndefined();
+  await page.reload();
+  await loadTrial(page, newer);
+  await page.goto('./#/staff/' + id);
+  await downloadAttachment(page, 'KEEP-ME');
+});
+
+test('Send rechecks a restored step-four print quantity', async ({page}) => {
+  await openEventPrinting(page);
+  await at(page, 'f-qty-a4').fill('2.5');
+  await at(page, 'btn-next').click();
+  await page.evaluate(() => {
+    const draft = JSON.parse(sessionStorage.getItem('mktdemo.draft'));
+    draft.qty.A4 = '5001';
+    sessionStorage.setItem('mktdemo.draft', JSON.stringify(draft));
+  });
+  await page.reload();
+  const stored = await storedWork(page);
+  await at(page, 'btn-send').press('Enter');
+  await expect(at(page, 'step-label')).toHaveText('Step 3 of 4');
+  await expect(at(page, 'f-qty-a4-err')).toHaveText('Enter a quantity from 1 to 5,000.');
+  expect(await storedWork(page)).toBe(stored);
+});
+
+test('event Continue keeps an invalid quantity off Review', async ({page}) => {
+  await openEventPrinting(page);
+  await at(page, 'f-qty-a4').fill('5001');
+  await at(page, 'btn-next').press('Enter');
+  await expect(at(page, 'step-label')).toHaveText('Step 3 of 4');
+  await expect(at(page, 'f-qty-a4-err')).toBeVisible();
+  await expect(at(page, 'f-qty-a4')).toBeFocused();
+});
+
+test('Practice does not say Added when browser storage refuses the write', async ({page}) => {
+  await page.goto('./#/try');
+  const stored = await storedWork(page);
+  await blockTrialWrites(page);
+  await at(page, 'practice-add').click();
+  await expect(at(page, 'toast')).toHaveText('Practice requests could not be saved in this browser.');
+  await expect(at(page, 'practice-add')).toHaveText('Add practice requests');
+  await expect(at(page, 'practice-add')).toBeEnabled();
+  expect(await storedWork(page)).toBe(stored);
+});
+
+test('the first-visit guide link has at most two lines at 390 px', async ({page}) => {
+  await page.setViewportSize({width:390, height:844});
+  await page.goto('./#/');
+  const link = at(page, 'try-link');
+  await expect(link).toContainText('New here?');
+  const lines = await link.evaluate(node => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    return new Set([...range.getClientRects()].map(rect => rect.top)).size;
+  });
+  expect(lines).toBeGreaterThan(0);
+  expect(lines).toBeLessThanOrEqual(2);
+});
+
+test('Load cannot overwrite a persisted revision older than the open confirmation', async ({page}) => {
+  await page.goto('./#/try');
+  const older = await storedWork(page);
+  await at(page, 'practice-add').click();
+  await expect(at(page, 'practice-add')).toHaveText('Added');
+  await trialPicker(page).setInputFiles(trialFile('newer.json', await downloadTrial(page)));
+  await expect(preview(page)).toContainText('Load the copy saved');
+  await page.evaluate(({key, older}) => localStorage.setItem(key, older), {key:STORE_KEY,older});
+  await at(page, 'confirm-yes').click();
+  await expect(trialStatus(page)).toContainText('The demo changed in another tab.');
+  expect(await storedWork(page)).toBe(older);
+});
+
+test('the finished-work walkthrough opens the Done requests queue', async ({page}) => {
+  await page.goto('./#/try');
+  const path = page.locator('[data-test=try-path]').filter({hasText:'Finding finished work and exporting'});
+  await path.getByRole('link', {name:'Done requests'}).first().click();
+  await expect(page).toHaveURL(/#\/staff\?team=all&show=done$/);
 });

@@ -99,13 +99,14 @@ test('all three calendar files are byte-identical with only the 36 merged-main s
 test('the trial file exports attachment names, round-trips valid data and rejects wrong formats', () => {
   const now = new Date(2026, 11, 4);
   const rows = buildSeeds(now);
-  rows[0].files.push({id:'local-bytes-id', name:'sample.png', size:3, type:'image/png'});
+  const fileId = 'c0ffee00-0000-4000-8000-000000000001';
+  rows[0].files.push({id:fileId, name:'sample.png', size:3, type:'image/png'});
   rows[0].thread[0].files = rows[0].files;
   const copy = trialCopy(rows, buildActivities(now), FIRST_SEED + rows.length, now);
   const serialized = JSON.stringify(copy);
   const read = ({name = 'trial.json', bytes = Buffer.byteLength(serialized), source = serialized} = {}) => readTrial(name, bytes, source);
   assert.deepEqual(read(), JSON.parse(serialized));
-  assert.equal(serialized.includes('local-bytes-id'), false);
+  assert.deepEqual(read().requests[0].files, [{id:fileId, name:'sample.png', size:3, type:'image/png'}]);
   assert.equal(read().requests[0].thread[0].files[0].name, 'sample.png');
   assert.equal(read({name:'trial.csv'}), null);
   assert.equal(read({source:'title,number'}), null);

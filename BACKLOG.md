@@ -635,8 +635,8 @@ keeps matching local files and reports missing ones. The validation guards,
 Reset warning, storage failure message, phone strip and Guide print view
 have regression coverage. Ready for independent re-review.
 
-The final run recorded 100 unit, 90 relay, 682 Playwright passes with 5 skips, and 69 Firefox passes. No failures or new skipped names.
-Peak initial size is 201,236 bytes in Night Wall Light, 3,764 below 205,000 and 18,764 below 220,000. The five design totals are Night Wall 199,448, Night Wall Light 201,236, Mission Control 199,613, Ribbon Glass 199,204, Current 199,519 bytes.
+The round 1 run recorded 100 unit, 90 relay, 682 Playwright passes with 5 skips, and 69 Firefox passes. No failures or new skipped names.
+The round 1 peak was 201,236 bytes in Night Wall Light, 3,764 below 205,000 and 18,764 below 220,000. The five design totals are Night Wall 199,448, Night Wall Light 201,236, Mission Control 199,613, Ribbon Glass 199,204, Current 199,519 bytes.
 Syntax and file-format checks pass. The README checklist records 13 PASS,
 0 FAIL and 2 N/A. The relay tree matches the starting D head, PR C and main.
 
@@ -652,3 +652,29 @@ entries before continuing or sending. Both original Tester files load after
 Reset. Chromium desktop and phone passed the four focused cases. Removing
 the decimal step failed the named 2.5 round-trip test on both. The post-push
 suite, size and security evidence is in the PR D round 1 result file.
+
+**PR #10 fix round 2 opened (2026-12-04).** The Tester failed and the
+refuter found open majors at `65d447f` on main `fbfdfd0`. Round 2
+covers the Manager's seven required fixes and four minor findings.
+
+**Round 2 close-out (2026-12-04).** Print quantities use the typed decimal
+separator and pass the same range checks on Send and Load. Load refuses lost
+facility references and keeps correctly scoped local attachments through
+merges and older copies. Reset and Practice report failed writes. Fresh
+Home fits the guide link in two lines at 390 px. Local changes are ready for
+independent re-review.
+
+The final run recorded 100 unit, 90 relay, 736 Playwright passes with 5 skips, and 75 Firefox passes.
+Peak initial size is 204,107 bytes in Night Wall Light.
+
+| Design | Initial bytes |
+|---|---:|
+| Night Wall | 202,319 |
+| Night Wall Light | 204,107 |
+| Mission Control | 202,484 |
+| Ribbon Glass | 202,075 |
+| Current | 202,390 |
+
+The 1,874 shared-byte increase projects the E-tip Night Wall Light peak to
+204,257 bytes, 743 below the 205,000 cap. Relay matches main byte for byte.
+The README security checklist records 13 PASS, 0 FAIL and 2 N/A.

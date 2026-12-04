@@ -136,9 +136,19 @@ export const draftFromEvent = e => ({
   est: e.estAttendance == null ? '' : String(e.estAttendance), joint: e.joint ? 'yes' : 'no', signup: e.signup ? 'yes' : 'no', afConnect: e.afConnect,
 });
 
+// A text control preserves either decimal separator across browsers.
+function parseQuantity(raw) {
+  const value = String(raw ?? '').trim();
+  if (!value) return undefined;
+  return /^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:e[+-]?\d+)?$/i.test(value)
+    ? Number(value.replace(',', '.')) : NaN;
+}
+export const validQuantity = value => typeof value === 'number' && value >= 1 && value <= 5000;
+const quantitiesFor = d => d.sizes.map(size => [size, parseQuantity(d.qty[size])]);
+
 // Service answers from the draft, shaped for a lane.
 export function jobDetails(service, d) {
-  if (service === 'print') return { sizes: [...d.sizes], qty: Object.fromEntries(d.sizes.filter(s => d.qty[s] !== '').map(s => [s, Number(d.qty[s] || 0)])), inHand: d.inHand };
+  if (service === 'print') return { sizes: [...d.sizes], qty: Object.fromEntries(quantitiesFor(d).filter(([, value]) => validQuantity(value))), inHand: d.inHand };
   if (service === 'social') return { kinds: [...d.kinds] };
   if (service === 'sponsorship') return { breakEven: d.breakEven, cash: d.cash.trim(), items: d.items.trim() };
   if (service === 'web') return { page: d.page.trim() };
@@ -166,24 +176,28 @@ export function validatePrintQuantities(prefix) {
   return invalid.length === 0;
 }
 
-export function printQuestions(draft, prefix, save = () => {}) {
+export function printQuestions(draft, prefix, save = () => {}, showErrors = false) {
   const quantities = h('div', {class:'stack', id:prefix + '-quantities'});
   const draw = () => quantities.replaceChildren(...draft.sizes.map(size => {
     const id = prefix + '-qty-' + size.toLowerCase();
     const error = h('p', {class:'err', id:id + '-err', hidden:true});
     const showError = () => {
-      const validity = control.validity;
-      error.hidden = validity.valid;
-      error.textContent = validity.rangeUnderflow || validity.rangeOverflow
-        ? 'Enter a quantity from 1 to 5,000.'
-        : 'Check the number you entered.';
-      control.setAttribute('aria-invalid', String(!validity.valid));
+      error.hidden = control.validity.valid;
+      error.textContent = control.validationMessage;
+      control.setAttribute('aria-invalid', String(!control.validity.valid));
     };
-    const control = input(id, 'number', draft.qty[size] ?? '', e => {
-      draft.qty[size] = e.target.value;
+    const check = value => control.setCustomValidity(value === undefined || validQuantity(value) ? ''
+      : Number.isNaN(value) ? 'Check the number you entered.' : 'Enter a quantity from 1 to 5,000.');
+    const control = input(id, 'text', draft.qty[size] ?? '', e => {
+      const raw = e.target.value;
+      const value = parseQuantity(raw);
+      draft.qty[size] = Number.isNaN(value) ? raw : value ?? '';
       save();
+      check(value);
       if (!error.hidden) showError();
-    }, {min:1, max:5000, step:'any', inputmode:'decimal', 'aria-describedby':error.id, oninvalid:showError});
+    }, {inputmode:'decimal', 'aria-describedby':error.id, oninvalid:showError});
+    check(parseQuantity(draft.qty[size]));
+    if (showErrors && !control.validity.valid) showError();
     const question = field(id, 'How many ' + size + '?', control);
     question.append(error);
     return question;
@@ -198,7 +212,7 @@ export function printQuestions(draft, prefix, save = () => {}) {
 }
 
 const SERVICE_EXTRAS = {
-  print: save => printQuestions(d, 'f', save),
+  print: save => printQuestions(d, 'f', save, errs.quantities),
   social: save => [chips('kinds', 'Which one?', SOCIAL_KINDS.map(s => [s, s]), d.kinds, save, { multi: true })],
   sponsorship: save => [
     field('f-breakEven', 'Break-even number', input('f-breakEven', 'number', d.breakEven, e => { d.breakEven = e.target.value; save(); }, { min: 0, inputmode: 'numeric' }), null, 'How many people you need to cover costs.'),
@@ -210,7 +224,7 @@ const SERVICE_EXTRAS = {
 };
 
 export function requestView(ctx) {
-  if (!d) { sending = false; const remembered = store.pref('contact'); d = { ...blank(), ...(remembered || {}), remember: !!remembered, ...(store.getDraft() || {}) }; if(typeof d.qty !== 'object') d.qty = {}; }
+  if (!d) { sending = false; const remembered = store.pref('contact'); d = { ...blank(), ...(remembered || {}), remember: !!remembered, ...(store.getDraft() || {}) }; if(!d.qty || typeof d.qty !== 'object') d.qty = {}; }
   const today = ymd(ctx.now), save = () => store.setDraft(d);
   if (ctx.staff && ctx.params.get('caller') === '1' && !history.state?.callerStarted) {
     d.step = 1;
@@ -329,7 +343,7 @@ export function requestView(ctx) {
       card(3, 'What you asked for', d.calOnly
         ? h('p', null, 'Just put it on the calendar. No work for Marketing.')
         : h('ul', { class: 'plain' }, d.services.map(id => {
-          const lines = Object.entries({ Sizes: d.sizes.join(', '), 'How many': Object.entries(d.qty).map(([s,n]) => s+': '+n).join(', '), 'In hand by': d.inHand && fmtDate(d.inHand) });
+          const lines = Object.entries({ Sizes: d.sizes.join(', '), 'How many': Object.entries(jobDetails('print', d).qty).map(([s,n]) => s+': '+n).join(', '), 'In hand by': d.inHand && fmtDate(d.inHand) });
           const extra = id === 'print' ? lines.filter(x => x[1]).map(x => x.join(': ')).join(' · ')
             : id === 'social' ? d.kinds.join(', ') : id === 'sponsorship' && d.breakEven ? 'Break-even: ' + d.breakEven : id === 'web' ? d.page : '';
           return h('li', null, h('strong', null, svc(id).short), ` — ${TEAMS[svc(id).team]} team`, extra && h('small', null, extra));
@@ -346,6 +360,10 @@ export function requestView(ctx) {
     for (const s of [1, 2, 3]) {
       const bad = validate(s, today);
       if (Object.keys(bad).length) { d.step = s; errs = bad; save(); return ctx.refresh({ top: true }); }
+    }
+    if (!d.calOnly && d.services.includes('print') &&
+        quantitiesFor(d).some(([, value]) => value !== undefined && !validQuantity(value))) {
+      d.step = 3; errs = {quantities:true}; save(); return ctx.refresh({top:true});
     }
     sending = true; e.target.disabled = true;
     const jobs = d.calOnly ? [] : SERVICES.filter(s => d.services.includes(s.id)).map((s, i) => newJob(s.id, i + 1, jobDetails(s.id, d), s.id === 'print' ? d.inHand : ''));

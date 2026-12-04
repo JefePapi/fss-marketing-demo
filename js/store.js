@@ -191,19 +191,21 @@ export function syncLatest() {
   const raw = storedSnapshot();
   return raw !== persisted && installExternal(raw, true);
 }
-function persist() {
-  state.revision = (Number.isSafeInteger(state.revision) ? state.revision : 0) + 1;
-  const raw = JSON.stringify(state);
+function persist(next = state, resetting = false) {
+  next.revision = (Number.isSafeInteger(next.revision) ? next.revision : 0) + 1;
+  const raw = JSON.stringify(next);
   try {
     const storage = box('localStorage');
     if (!storage) throw new Error('Storage unavailable');
-    if (persisted === null && storage.getItem(STORE_KEY)) throw new Error('Unreadable data');
+    if (!resetting && persisted === null && storage.getItem(STORE_KEY)) throw new Error('Unreadable data');
     storage.setItem(STORE_KEY, raw);
     persisted = raw;
-    persistedRevision = state.revision;
+    persistedRevision = next.revision;
     unlockedWrite = !dataLocked;
+    return true;
   } catch {
     memOnly = true;
+    return false;
   }
 }
 export function save({quiet = false} = {}) {
@@ -238,21 +240,25 @@ export function replaceTrial(data, localRequests = state.requests) {
   });
 }
 
-export function reset(now = new Date()) {
+export async function reset(now = new Date()) {
   syncLatest();
-  const revision = state?.revision;
-  state = {...fresh(now), revision};
-  if (persisted === null) writeJson('localStorage', STORE_KEY, null);
-  unreadable = false;
-  writeJson('localStorage', asideKey, null);
-  setActivities(state.activities); persist(); clearDraft(); clearFiles(); writeFeedback(null);
+  const next = {...fresh(now), revision:state?.revision};
+  if (!persist(next, true)) return 'write';
+  state = next;
+  setActivities(next.activities);
+  const asideCleared = writeJson('localStorage', asideKey, null);
+  if (asideCleared) unreadable = false;
+  clearDraft();
+  const feedbackCleared = writeFeedback(null);
+  const filesCleared = await clearFiles();
+  return asideCleared && feedbackCleared && filesCleared ? null : 'cleanup';
 }
 export const memoryOnly = () => memOnly;
 export const requests = () => state.requests;
 export const find = id => state.requests.find(r => r.id === id);
 export const exampleId = () => state.requests[0].id;
 export const peekId = (now = new Date()) => makeId(state.counter, now);
-export function addMany(rows, now, prepare) {
+export function addMany(rows, now, prepare, requireDisk = false) {
   syncLatest();
   const added = rows.map((req, index) => {
     const area = eventArea(req.event);
@@ -262,6 +268,12 @@ export function addMany(rows, now, prepare) {
     prepare?.(req);
     return req;
   });
+  if (requireDisk) {
+    const next = {...state, counter:state.counter + added.length, requests:[...state.requests, ...added]};
+    if (!persist(next)) return null;
+    state = next;
+    return added;
+  }
   state.counter += added.length;
   state.requests.push(...added);
   persist();

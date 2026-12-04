@@ -4,6 +4,9 @@ import { buildActivities } from '../js/seed.js';
 import { areaInfo, eventCheck, hoursChangedSince } from '../js/hours.js';
 import { eventFacilityName } from '../js/config.js';
 import * as store from '../js/store.js';
+import { mockBrowserStorage } from './fixtures/browser-storage.mjs';
+
+mockBrowserStorage();
 
 const now=new Date(2026,10,18), actor={name:'Marketing'};
 const byId=(list,id)=>list.find(a=>a.id===id);

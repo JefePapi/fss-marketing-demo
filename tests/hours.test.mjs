@@ -5,6 +5,9 @@ import { buildActivities } from '../js/seed.js';
 import { FACILITIES, MANAGERS, activities, facility, setActivities, STAFF } from '../js/config.js';
 import { ymd, addDays } from '../js/model.js';
 import * as store from '../js/store.js';
+import { mockBrowserStorage } from './fixtures/browser-storage.mjs';
+
+mockBrowserStorage();
 const now=new Date(2026,10,17), at=now.toISOString(), actor={name:'Avery Lane',role:'manager'};
 const fresh=()=>buildActivities(now)[0], clone=x=>structuredClone(x), change=(fn,a=fresh())=>{const b=clone(a);fn(b);return [a,b];};
 const event=(extra={})=>({date:'2026-11-22',start:'09:00',end:'10:00',...extra});

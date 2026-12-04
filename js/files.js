@@ -15,7 +15,7 @@ function db() {
   });
   return opening;
 }
-async function write(id, blob) {
+export async function writeFileBytes(id, blob) {
   memory.set(id, blob);
   try { const d = await db(); await new Promise((resolve,reject) => {
     const t = d.transaction('files', 'readwrite'); t.objectStore('files').put(blob,id);
@@ -33,8 +33,17 @@ async function removeFile(id) {
   try { const d = await db(); d.transaction('files','readwrite').objectStore('files').delete(id); } catch { /* Memory-only pick already removed. */ }
 }
 export async function clearFiles() {
-  memory.clear();
-  try { const d = await db(); d.transaction('files','readwrite').objectStore('files').clear(); } catch { unavailable = true; }
+  try {
+    const d = await db();
+    await new Promise((resolve, reject) => {
+      const tx = d.transaction('files','readwrite');
+      tx.objectStore('files').clear();
+      tx.oncomplete = resolve;
+      tx.onabort = () => reject(tx.error);
+    });
+    memory.clear();
+    return true;
+  } catch { unavailable = true; return false; }
 }
 export function filePicker(id, files, changed = () => {}) {
   const list = h('div', { class: 'stack' }), err = h('p', { class: 'err', id: id + '-err', role: 'status' });
@@ -52,7 +61,7 @@ export function filePicker(id, files, changed = () => {}) {
       if (files.length >= 25) { errors.push(f.name + ': max 25 files.'); continue; }
       if (f.size > 15*1024*1024) { errors.push(f.name + ': exceeds 15 MB.'); continue; }
       if (!TYPES.includes(ext)) { errors.push(f.name + ': file type not allowed.'); continue; }
-      const id = crypto.randomUUID(); await write(id,f);
+      const id = crypto.randomUUID(); await writeFileBytes(id,f);
       files.push({id,name:f.name,size:f.size,type:f.type});
     }
     err.textContent = errors.join(' '); control.value = ''; control.disabled = false; pending--; changed(); draw();

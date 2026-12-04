@@ -82,8 +82,10 @@ function resetDemo(from) {
   import('./lazy/trial-data.js').then(({confirmReset}) => {
     if (!from.isConnected) return;
     confirmReset(from, async () => {
-      await store.withFeedbackLock(() => store.withDataLock(() => store.reset())); dropDraft(); dropActivityDraft();
-      toast('Demo data is back to the samples.');
+      const problem = await store.withFeedbackLock(() => store.withDataLock(() => store.reset()));
+      if (problem === 'write') return toast('Reset could not save the samples. Your work was kept.');
+      dropDraft(); dropActivityDraft();
+      toast(problem ? 'Samples restored. Some browser data could not be cleared.' : 'Demo data is back to the samples.');
       if (['#/about','#/try','#/staff'].includes(location.hash) || location.hash.startsWith('#/staff?')) render(); else go('#/');
     });
   }).catch(() => toast('Reset could not open. Please try again.'));
@@ -140,7 +142,7 @@ function drawTrialBar(ctx) {
       h('a', {id:'nav-mail', href:'#/mail', 'aria-current':ctx.parts[0] === 'mail' ? 'page' : null},
         'Mail (demo)', h('span', {id:'mail-count', class:'count', 'aria-label':'Unread mail'}, unreadMail(ctx))),
       h('a', {id:'try-link', href:'#/try', 'aria-current':ctx.parts[0] === 'try' ? 'page' : null},
-        store.pref('guideSeen') ? 'Guide' : 'New here? Try the whole process, step by step')));
+        store.pref('guideSeen') ? 'Guide' : 'New here? Try the step-by-step guide')));
 }
 
 async function render(opts = {}) {
