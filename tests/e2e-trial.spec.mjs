@@ -243,8 +243,8 @@ test('the trial strip names the roles and switches sides on the same request', a
   await expect(at(page, 'site-footer')).toBeVisible();
 });
 
-test('the trial strip fits under the header in all five designs', async ({page}) => {
-  for (const design of ['a','a-light','b','c','current']) {
+test('the trial strip fits under the header in all six designs', async ({page}) => {
+  for (const design of ['a','a-light','b','c','current','original']) {
     await page.goto('./?theme=' + design + '#/staff?team=all');
     await expect(page.locator('html')).toHaveAttribute('data-theme', design);
     await expect(at(page, 'role-now')).toContainText('all teams');
@@ -392,10 +392,178 @@ test('Marketing can start your caller request with the existing staff box ticked
   await expect(at(page, 'f-bystaff')).toHaveCount(0);
 });
 
-test('print media keeps the summary and demo labels in five designs', async ({page}) => {
+async function expectTapTargets(page, selector) {
+  const links = page.locator(selector);
+  await expect(links.first()).toBeVisible();
+  expect(await links.evaluateAll(nodes => nodes.flatMap(node => {
+    const {width, height} = node.getBoundingClientRect();
+    return width >= 44 && height >= 44 ? [] : [{text:node.textContent, width, height}];
+  })), selector).toEqual([]);
+}
+
+test('Original Site links have 44-pixel tap targets at 390 pixels', async ({page}) => {
+  await page.setViewportSize({width:390, height:844});
+  const targets = selector => expectTapTargets(page, selector);
+  await page.goto('./?theme=original#/status');
+  await targets('#status-example');
+  await targets('#try-link');
+  const mailEnd = await at(page, 'mail-count').evaluate(el => el.getBoundingClientRect().right);
+  const guideStart = await at(page, 'try-link').evaluate(el => el.getBoundingClientRect().left);
+  expect(mailEnd).toBeLessThan(guideStart);
+  await page.goto('./?theme=original#/request');
+  await at(page, 'fill-sample').click();
+  await at(page, 'btn-next').click();
+  await at(page, 'activity-info').locator('summary').click();
+  await targets('#activity-info a');
+  await at(page, 'btn-next').click();
+  await at(page, 'svc-print').check();
+  await at(page, 'btn-next').click();
+  for (const step of [1, 2, 3]) await targets('#edit-' + step);
+  await at(page, 'btn-send').click();
+  await targets('#sent-calendar');
+
+  await page.goto('./?theme=original#/calendar?readonly=1&view=month');
+  await targets('a.daybtn');
+  const daysFit = await page.locator('a.daybtn').evaluateAll(days => days.every(day => {
+    const target = day.getBoundingClientRect();
+    const cell = day.parentElement.getBoundingClientRect();
+    return target.left >= cell.left && target.right <= cell.right;
+  }));
+  expect(daysFit, 'Calendar day links fit within their cells').toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+
+  await page.goto('./?theme=original#/staff');
+  await targets('#go-emails');
+  const id = await firstSample(page);
+  await page.goto('./?theme=original#/staff/' + id);
+  await targets('#app a[href="#/staff"]:visible');
+  await targets('#see-as-requester');
+  await targets('#open-calendar');
+  await page.goto('./?theme=original#/staff/emails');
+  await targets('[data-test=email-entry] a[href^="#/staff/"]');
+});
+
+for (const width of [768, 1280]) {
+  test(`Original Site links have 44-pixel tap targets at ${width} pixels`, async ({page}) => {
+    await page.setViewportSize({width, height:900});
+    await page.goto('./?theme=original#/status');
+    await expectTapTargets(page, '#status-example');
+    await page.goto('./?theme=original#/request');
+    await at(page, 'fill-sample').click();
+    await at(page, 'btn-next').click();
+    await at(page, 'btn-next').click();
+    await at(page, 'svc-print').check();
+    await at(page, 'btn-next').click();
+    await expectTapTargets(page, '#edit-1, #edit-2, #edit-3');
+    await page.goto('./?theme=original#/staff');
+    await page.locator('[data-test=queue-card]').first().click();
+    await expectTapTargets(page, '#app a[href="#/staff"]:visible');
+    await expectTapTargets(page, '#see-as-requester');
+  });
+}
+
+test('Original Site staff jumps clear the sticky banner', async ({page}) => {
+  await page.goto('./?theme=original#/staff');
+  await page.locator('[data-test=queue-card]').first().click();
+  await expect(at(page, 'demo-banner')).toHaveCSS('position', 'sticky');
+  const tools = at(page, 'request-jump');
+  for (const [label, selector] of [
+    ['Files', '#request-files h2'],
+    ['Status and owners', '#lanes h2'],
+    ['Collaborators', '#collaborators h2'],
+    ['Reply', '#thread-text'],
+  ]) {
+    await test.step(label, async () => {
+      await tools.getByRole('button', {name:label, exact:true}).click();
+      const target = page.locator(selector);
+      await expect.poll(() => target.evaluate(node => {
+        const {top, bottom, height} = node.getBoundingClientRect();
+        const bannerBottom = document.querySelector('#demo-banner').getBoundingClientRect().bottom;
+        return height > 0 && top >= bannerBottom && bottom <= innerHeight;
+      }), `${label} is fully visible below the banner`).toBe(true);
+      if (label === 'Reply') await expect(target).toBeFocused();
+    });
+  }
+});
+
+test('Original Site calendar list month jumps clear the sticky banner', async ({page}) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 4, 12));
+  await page.goto('./?theme=original#/calendar?view=list');
+  await expect(at(page, 'demo-banner')).toHaveCSS('position', 'sticky');
+  await page.getByRole('navigation', {name:'Jump to a month'}).getByRole('link', {name:'May', exact:true}).click();
+  await expect(page).toHaveURL(/m=2027-05/);
+  const heading = at(page, 'mon-2027-05').getByRole('heading', {name:'May 2027'});
+  await expect(heading).toBeVisible();
+  await expect.poll(() => heading.evaluate(node => {
+    const {top, bottom} = node.getBoundingClientRect();
+    const bannerBottom = document.querySelector('#demo-banner').getBoundingClientRect().bottom;
+    return Math.min(top - bannerBottom, innerHeight - bottom);
+  }), 'May heading is fully visible below the banner').toBeGreaterThanOrEqual(0);
+});
+
+for (const width of [320, 360]) {
+  test(`Original Site calendar day links fit at ${width} pixels`, async ({page}) => {
+    await page.setViewportSize({width, height:844});
+    await page.goto('./?theme=original#/calendar?readonly=1&view=month');
+    const days = page.locator('a.daybtn');
+    await expect(days.first()).toBeVisible();
+    expect(await days.count()).toBeGreaterThan(7);
+    const overlaps = await days.evaluateAll(nodes => {
+      const boxes = nodes.map(node => node.getBoundingClientRect());
+      return boxes.reduce((count, a, i) => count + boxes.slice(i + 1).filter(b =>
+        a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+      ).length, 0);
+    });
+    expect(overlaps, 'Overlapping calendar day link pairs').toBe(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  });
+}
+
+test('Original Site hides the footer About link on the read-only calendar', async ({page}) => {
+  await page.goto('./?theme=original#/calendar?readonly=1&view=month');
+  await expect(at(page, 'readonly-tag')).toBeVisible();
+  await expect(at(page, 'site-footer')).toBeVisible();
+  const about = at(page, 'about-link');
+  await expect(about).toHaveAttribute('hidden', '');
+  await expect(about).toBeHidden();
+});
+
+test('Original Site requester screens use request wording', async ({page}) => {
+  const clean = async () => {
+    await expect(page.locator('body')).not.toContainText(/\btickets?\b/i, {useInnerText:true});
+    for (const role of ['button', 'link']) {
+      await expect(page.getByRole(role, {name:/\btickets?\b/i})).toHaveCount(0);
+    }
+  };
+
+  for (const [route, hook] of [
+    ['', '#start-request'], ['status', '#status-example'], ['other', '#o-send'],
+    ['calendar?readonly=1', '#readonly-tag'], ['activities', '#app h1'],
+    ['about', '#app h1'], ['try', '#app h1'], ['request', '#step-1'],
+  ]) {
+    await page.goto('./?theme=original#/' + route);
+    await expect(page.locator(hook)).toBeVisible();
+    await clean();
+  }
+
+  const id = await sendEvent(page);
+  await clean();
+  await at(page, 'sent-status').click();
+  await expect(at(page, 'status-id')).toHaveText(id);
+  await clean();
+  await at(page, 'nav-mail').click();
+  const receipt = page.locator('[data-test=mail-item][data-trigger=received]').first();
+  await expect(receipt).toBeVisible();
+  await clean();
+  await receipt.click();
+  await expect(preview(page)).toBeVisible();
+  await clean();
+});
+
+test('print media keeps the summary and demo labels in six designs', async ({page}) => {
   await page.goto('./#/staff');
   const id = await firstSample(page);
-  for (const design of ['a','a-light','b','c','current']) {
+  for (const design of ['a','a-light','b','c','current','original']) {
     await page.emulateMedia({media:'screen'});
     await page.goto('./?theme=' + design + '#/staff/' + id);
     await expect(page.locator('html')).toHaveAttribute('data-theme', design);
@@ -411,7 +579,9 @@ test('print media keeps the summary and demo labels in five designs', async ({pa
     for (const [hash, hook] of [['staff/' + id,'staff-request-id'], ['status/' + id,'status-id'], ['calendar?view=list','agenda']]) {
       await page.goto('./?theme=' + design + '#/' + hash);
       await expect(at(page, hook)).toBeVisible();
+      await expect(at(page, 'demo-banner')).toBeVisible();
       await expect(at(page, 'demo-banner')).toContainText('sample data');
+      await expect(at(page, 'site-footer')).toBeVisible();
       await expect(at(page, 'site-footer')).toContainText('Unofficial prototype');
       await expect(at(page, 'app').locator('button:visible,select:visible,nav:visible')).toHaveCount(0);
       await expect(at(page, 'trial-bar')).toBeHidden();
@@ -655,7 +825,7 @@ const trialFile = (name, buffer) => ({name, mimeType:'application/json', buffer}
 const requestCards = page => at(page, 'queue-list').locator('[data-test=queue-card]');
 
 test('trial guide opens from Home and About, keeps ticks and starts the chosen role in every design', async ({page}) => {
-  for (const design of ['a','a-light','b','c','current']) {
+  for (const design of ['a','a-light','b','c','current','original']) {
     await page.goto('./?theme=' + design + '#/');
     const link = at(page, 'try-link');
     await expect(link).toHaveText(design === 'a' ? 'New here? Try the step-by-step guide' : 'Guide');
@@ -678,6 +848,8 @@ test('trial guide opens from Home and About, keeps ticks and starts the chosen r
     await expect(page.getByRole('heading', {name:'Pick a side'})).toBeHidden();
     await page.emulateMedia({media:'screen'});
     const tick = guide(page).getByRole('checkbox').first();
+    await expect(at(page, 'trial-save')).toBeVisible();
+    await expect(at(page, 'trial-load')).toBeVisible();
     await tick.check();
     await page.reload();
     await expect(tick).toBeChecked();
@@ -702,7 +874,7 @@ test('trial guide retries a failed lazy load without losing the demo shell', asy
   await expect(at(page, 'site-footer')).toBeVisible();
 });
 
-test('trial guide walk-through one goes from one request for three teams to Complete', async ({page:requester, context}, testInfo) => {
+async function walkThrough(design, {page:requester, context}, testInfo) {
   const desktop = testInfo.project.name === 'desktop';
   const staff = desktop ? await context.newPage() : requester;
   const step = async (target, index, locator) => {
@@ -715,7 +887,7 @@ test('trial guide walk-through one goes from one request for three teams to Comp
     await expect(preview(page)).toContainText(name);
     await preview(page).getByRole('link', {name:'Open your request'}).click();
   };
-  await requester.goto('./?theme=a#/');
+  await requester.goto('./?theme=' + design + '#/');
   await step(requester, 1, at(requester, 'start-request'));
   await at(requester, 'start-request').click();
   await at(requester, 'fill-sample').click();
@@ -735,11 +907,14 @@ test('trial guide walk-through one goes from one request for three teams to Comp
   await at(requester, 'f-files').setInputFiles({name:'sample.png', mimeType:'image/png', buffer:Buffer.from('sample')});
   await at(requester, 'btn-next').click();
   await at(requester, 'btn-send').click();
+  await expect(at(requester, 'confirmation-number')).toHaveCount(1);
   const id = await at(requester, 'confirmation-number').innerText();
   await step(requester, 4, requester.getByRole('heading', {name:'Demo mailbox'}));
   await openMail(requester, 'received', 'Teams told: Design, Flash, Sponsorship');
+  await expect(requester.locator('body')).not.toContainText(/\bticket\b/i);
+  await expect(requester.getByRole('link', {name:/\bticket\b/i})).toHaveCount(0);
 
-  if (desktop) await staff.goto('./?theme=a#/');
+  if (desktop) await staff.goto('./?theme=' + design + '#/');
   await step(staff, 5, card(staff, id));
   await expect(card(staff, id)).toContainText('Late request');
   await step(staff, 6, at(staff, 'staff-request-id'));
@@ -784,6 +959,8 @@ test('trial guide walk-through one goes from one request for three teams to Comp
   await step(requester, 15, requester.getByRole('heading', {name:'Demo mailbox'}));
   await openMail(requester, 'complete', 'Your request is finished');
   await expect(at(requester, 'app')).toContainText('Complete');
+  await expect(requester.locator('body')).not.toContainText(/\bticket\b/i);
+  await expect(requester.getByRole('link', {name:/\bticket\b/i})).toHaveCount(0);
   await expect(at(requester, 'app')).toContainText('The sample slots are full.');
   await expect(at(requester, 'app')).toContainText('proof.txt');
   await step(requester, 16, at(requester, 'download-toggle'));
@@ -796,11 +973,14 @@ test('trial guide walk-through one goes from one request for three teams to Comp
   await requester.evaluate(() => { window.print = () => { window.printed = true; }; });
   await at(requester, 'print-request').click();
   expect(await requester.evaluate(() => window.printed)).toBe(true);
-});
+}
+for (const [design, suffix] of [['a', ''], ['original', ' in Original Site']]) {
+  test('trial guide walk-through one goes from one request for three teams to Complete' + suffix, async ({page:requester, context}, testInfo) => walkThrough(design, {page:requester, context}, testInfo));
+}
 
 test('trial files round-trip two requests and reject malformed input without a write', async ({page}) => {
   const title = '<b>Sample saved text</b>';
-  await page.goto('./?theme=a#/request');
+  await page.goto('./?theme=original#/request');
   const first = await sendEvent(page, {title, org:'Sample Scouts'});
   await expect(at(page, 'storage-limit-note')).toContainText('Other people and other devices cannot see it.');
   await at(page, 'sent-another').click();
@@ -1141,8 +1321,8 @@ test('a full browser explains the failed load and keeps the previous copy', asyn
   expect(await page.evaluate(key => localStorage.getItem(key), STORE_KEY)).toBe(old);
 });
 
-test('practice requests add once, support staff tools and merge, and reset to 36', async ({page}) => {
-  await page.goto('./?theme=a#/staff?show=all');
+async function practiceRequests(design, {page}) {
+  await page.goto('./?theme=' + design + '#/staff?show=all');
   await expect(requestCards(page)).toHaveCount(36);
   const normal = await firstSample(page);
   await at(page, 'try-link').click();
@@ -1195,7 +1375,10 @@ test('practice requests add once, support staff tools and merge, and reset to 36
   await expect(requestCards(page)).toHaveCount(36);
   await at(page, 'try-link').click();
   await expect(at(page, 'practice-add')).toBeEnabled();
-});
+}
+for (const [design, suffix] of [['a', ''], ['original', ' in Original Site']]) {
+  test('practice requests add once, support staff tools and merge, and reset to 36' + suffix, async ({page}) => practiceRequests(design, {page}));
+}
 
 test('an unreadable prior trial snapshot is kept and identified on screen', async ({page}) => {
   const raw = JSON.stringify({version:0, requests:[{title:'Older sample work'}]});

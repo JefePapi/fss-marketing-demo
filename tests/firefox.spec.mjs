@@ -126,3 +126,54 @@ for (const theme of ['current', 'a', 'a-light', 'b', 'c']) {
     }
   });
 }
+
+test('Firefox renders the Original Site look through a sample request', async ({page}) => {
+  await page.goto('./?theme=original#/');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'original');
+  await expect(page.locator('.site-head')).toHaveCSS('background-color', 'rgb(19, 62, 94)');
+  await expect(page.locator('#demo-banner')).toHaveCSS('position', 'sticky');
+  await page.locator('#start-request').click();
+  await expect(page.locator('#app .surface').first()).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await page.locator('#fill-sample').click();
+  await page.locator('#btn-next').click();
+  await page.locator('#btn-next').click();
+  await page.locator('#svc-print').check();
+  await page.locator('#btn-next').click();
+  await page.locator('#btn-send').click();
+  await expect(page.locator('#confirmation-number')).toBeVisible();
+  await page.locator('#sent-status').click();
+  await expect(page.locator('#status-id')).toBeVisible();
+  await expect(page.locator('#theme-select')).toHaveValue('original');
+});
+
+test('Firefox Original Site placeholders have at least 4.5:1 contrast', async ({page}) => {
+  await page.goto('./?theme=original#/request');
+  for (const id of ['f-email', 'f-phone']) {
+    const input = page.locator('#' + id);
+    await expect(input).toHaveValue('');
+    await expect(input).toHaveAttribute('placeholder', /\S/);
+    const contrast = await input.evaluate(field => {
+      // Firefox can report an alpha colour as rgb(a) or color(srgb ...).
+      function rgba(color) {
+        const srgb = color.startsWith('color(srgb ');
+        const values = color.replace('color(srgb ', '').match(/[\d.]+/g).map(Number);
+        const [r, g, b] = values.slice(0, 3).map(value => value / (srgb ? 1 : 255));
+        return [r, g, b, values[3] ?? 1];
+      }
+      function luminance(rgb) {
+        const linear = rgb.map(value =>
+          value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+        return linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722;
+      }
+      const background = rgba(getComputedStyle(field).backgroundColor);
+      const placeholder = getComputedStyle(field, '::placeholder');
+      const [r, g, b, alpha] = rgba(placeholder.color);
+      const opacity = alpha * Number(placeholder.opacity);
+      const painted = [r, g, b].map((value, i) => value * opacity + background[i] * (1 - opacity));
+      const [a, bkg] = [luminance(painted), luminance(background.slice(0, 3))];
+      return {ratio:(Math.max(a, bkg) + 0.05) / (Math.min(a, bkg) + 0.05), backgroundAlpha:background[3]};
+    });
+    expect(contrast.backgroundAlpha).toBe(1);
+    expect(contrast.ratio, id).toBeGreaterThanOrEqual(4.5);
+  }
+});

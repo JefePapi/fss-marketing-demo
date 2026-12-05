@@ -10,9 +10,12 @@ delete env.PLAYWRIGHT_JSON_OUTPUT_DIR;
 delete env.PLAYWRIGHT_JSON_OUTPUT_NAME;
 const run = args => execFileSync(process.execPath, args, {cwd:root, env, encoding:'utf8', maxBuffer:4 * 1024 * 1024});
 
-test('BACKLOG 23 records current measurements', () => {
+test('PR #11 README and BACKLOG 24 match current measurements', () => {
   const backlog = readFileSync(new URL('BACKLOG.md', root), 'utf8');
-  const closeOut = backlog.split('**Round 2 refuter follow-up close-out (2026-12-04).**').at(-1);
+  const readme = readFileSync(new URL('README.md', root), 'utf8');
+  const item = backlog.split(/^## 24\. /m)[1]?.split(/^## /m)[0];
+  const closeOut = item?.split('**PR #11 fix round 2 close-out (2026-12-04).**')[1];
+  expect(closeOut, 'BACKLOG #24 round 2 close-out').toBeDefined();
   const inventory = JSON.parse(run(['node_modules/@playwright/test/cli.js', 'test', '--list', '--reporter=json']));
   const testsByProject = {};
   function count(suite) {
@@ -28,17 +31,21 @@ test('BACKLOG 23 records current measurements', () => {
   const passCount = args => Number(run(['--test', '--test-reporter=tap', ...args]).match(/^# pass (\d+)$/m)[1]);
   const unit = passCount(['tests/*.test.mjs']);
   const relay = passCount(['--import', './relay/register.mjs', 'relay/worker.test.mjs']);
-  expect(closeOut).toContain(
-    `The final run recorded ${unit} unit, ${relay} relay, ${passed} Playwright passes with ${skips} skips, and ${testsByProject['firefox-desktop']} Firefox passes.`);
+  const recorded = `The final run recorded ${unit} unit, ${relay} relay, ${passed} Playwright passes with ${skips} skips, and ${testsByProject['firefox-desktop']} Firefox passes.`;
+  expect.soft(closeOut, 'BACKLOG #24 suite counts').toContain(recorded);
+  expect.soft(readme, 'README suite counts').toContain(recorded);
 
   const sizes = new Map([...run(['perf/size.mjs']).matchAll(/^(\S+) +([0-9]+) bytes \(theme CSS/gm)]
     .map(([,id, bytes]) => [id, Number(bytes)]));
   const labels = [['a','Night Wall'], ['a-light','Night Wall Light'], ['b','Mission Control'],
-    ['c','Ribbon Glass'], ['current','Current']];
+    ['c','Ribbon Glass'], ['current','Current'], ['original','Original Site']];
   expect(sizes.size).toBe(labels.length);
   for (const [id, label] of labels) {
     expect(sizes.get(id)).toBeLessThanOrEqual(205_000);
-    expect(closeOut).toContain(`| ${label} | ${sizes.get(id).toLocaleString('en-US')} |`);
+    const bytes = sizes.get(id).toLocaleString('en-US');
+    const readmeLabel = id === 'current' ? 'Current (liquid glass)' : label;
+    expect.soft(closeOut, `BACKLOG #24 ${label} bytes`).toContain(`| ${label} | ${bytes} |`);
+    expect.soft(readme, `README ${label} bytes`).toContain(`| ${readmeLabel} | ${bytes} |`);
   }
   const [peakId, peak] = [...sizes].sort((a, b) => b[1] - a[1])[0];
   expect(closeOut).toContain(`Peak initial size is ${peak.toLocaleString('en-US')} bytes in ${labels.find(([id]) => id === peakId)[1]}.`);

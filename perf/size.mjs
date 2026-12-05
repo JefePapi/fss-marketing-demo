@@ -2,6 +2,8 @@
 import { readdir, stat } from 'node:fs/promises';
 import { THEMES } from '../js/theme.js';
 
+const { sheets } = globalThis.marketingDesign;
+
 const root = new URL('../', import.meta.url);
 const bytes = async file => (await stat(new URL(file, root))).size;
 const sum = values => values.reduce((total, value) => total + value, 0);
@@ -10,12 +12,12 @@ async function scripts(dir) {
   return Promise.all(names.filter(name => name.endsWith('.js')).map(name => bytes(dir + name)));
 }
 const shared = sum([...await scripts('js/'), ...await scripts('js/views/'), await bytes('css/base.css')]);
-const budget = 220_000;
+const budget = 205_000;
 console.log('Shared scripts and base CSS:', shared, 'bytes. Limit:', budget);
 for (const {id} of THEMES) {
-  const family = id === 'a-light' ? 'a' : id;
-  const art = await bytes('js/themes/' + family + '.js');
-  const css = await bytes('css/theme-' + family + '.css') + (id === 'a-light' ? await bytes('css/theme-a-light.css') : 0);
+  const names = sheets(id);
+  const art = await bytes('js/themes/' + (id === 'original' ? 'current' : names[0]) + '.js');
+  const css = sum(await Promise.all(names.map(name => bytes('css/theme-' + name + '.css'))));
   const total = shared + art + css;
   console.log(id.padEnd(8), total, 'bytes (theme CSS', css, '+ theme JS', art + ')');
   if (total > budget) process.exitCode = 1;

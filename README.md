@@ -44,17 +44,32 @@ precedence over the design saved on that device.
 | Mission Control | `?theme=b` |
 | Ribbon Glass | `?theme=c` |
 | Current (liquid glass) | `?theme=current` |
+| Original Site | `?theme=original` |
 
 Copy the address after switching. Put the parameter **before** the hash, as
 in `./?theme=c#/request` or `./?theme=b#/calendar?readonly=1`. Short names
-`night`, `night-light`, `mission` and `ribbon` also work. Invalid values fall
-back to the saved design or Night Wall. The preference uses `mktdemo.theme`.
+`night`, `night-light`, `mission` and `ribbon` also work. Original Site accepts
+`original-site` and `classic`. Invalid values fall back to the saved design or
+Night Wall. The preference uses `mktdemo.theme`. Original Site uses the demo
+compass and wordmark over a navy header and white panels.
 
-Run `npm run size` to check the 220,000-byte unminified initial JS + CSS
-budget. It includes all initial shared and view JS, base CSS, and the selected
-design’s module and stylesheets. The light variant shares Night Wall’s art
-and adds one CSS layer. The five local WebP previews are counted separately
-from this code budget. See [the #10 verification record](SWITCHER-NOTES.md).
+Run `npm run size` to check PR E's 205,000-byte cap per design. The
+original #10 budget was 220,000 bytes. Counts include all initial shared and
+view JS, base CSS, and the selected design's module and stylesheets. Night
+Wall Light shares Night Wall's art and adds one CSS layer. Original Site
+shares Current's Home module and uses its own stylesheet. The six local WebP
+previews are outside the code budget. See [the #10 verification record](SWITCHER-NOTES.md).
+
+| Design | Initial bytes | Change from PR D |
+|---|---:|---:|
+| Night Wall | 202,868 | +150 |
+| Night Wall Light | 204,656 | +150 |
+| Mission Control | 203,033 | +150 |
+| Ribbon Glass | 202,624 | +150 |
+| Current (liquid glass) | 202,939 | +150 |
+| Original Site | 185,761 | New |
+
+PR #11 round 2, including the calendar list jump follow-up. The final run recorded 101 unit, 90 relay, 806 Playwright passes with 5 skips, and 83 Firefox passes.
 
 ## Feedback
 
@@ -65,7 +80,9 @@ is optional. **Save feedback**
 saves the local copy first, then makes one attempt to send it privately to
 Marketing. The relay receives the type, message, optional sample name, page,
 route and design. The relay POST excludes the local timestamp and read marker.
-The latest 200 entries stay in this browser under `mktdemo.feedback`.
+The latest 200 entries stay in this browser under `mktdemo.feedback`. Original
+Site entries retain `original` locally. The relay's five-ID allowlist records
+`unknown` in the feedback issue's **Design** field for this sixth choice.
 If browser storage fails, the sheet explains that changes last for the current
 page session.
 
@@ -1080,5 +1097,27 @@ Totals **13 PASS, 0 FAIL, 2 N/A**.
 | Browser data and Reset | PASS | Invalid imports and failed writes over stored work retain prior work. Reset and Practice work in a session without saved storage. Saving a copy preserves browser data. An older copy can be followed by a newer one and recover its local files. A request can download an imported attachment only after checking its recorded request scope and attachment ID. Successful Reset clears the saved work and local file links. |
 | Production data | N/A | Production inspection read public static files and GitHub refs. |
 | Real email delivery | N/A | The guide uses the simulated mailbox. |
+
+Totals **13 PASS, 0 FAIL, 2 N/A**.
+
+### Security checklist for MSB-13 PR E round 2 (backlog #24)
+
+| Check | Result | Evidence |
+|---|---|---|
+| Login and permission guards | PASS | Browser checks cover the existing staff, manager, read-only calendar and feedback guards. The round 2 runtime diff is Original Site CSS. |
+| Packages | PASS | The manifest and lockfile match PR D and main. Browser tests use the preinstalled Playwright copy and pinned browsers. |
+| Dependency audit | PASS | Full and production-only npm audits report zero vulnerabilities. |
+| Secrets and sample data | PASS | Browser checks use demo records and sample feedback. The preview comes from the local demo. |
+| Outbound data | PASS | Original Site uses local assets. The loopback repro blocked external requests. The stylesheet adds no resource references. |
+| Typed text | PASS | The existing DOM builders render content. The Original Site save and load test checks literal markup. |
+| Spreadsheet formula neutralization | PASS | Existing CSV and XLS tests exercise escaping. Export code and sheet headers match PR D. |
+| File formats | PASS | Changed text passes UTF-8 checks. Both refreshed PNGs decode. JS and MJS syntax, spreadsheet exports and saved-work tests pass. |
+| CSP, CORS and Turnstile | PASS | Both HTML entry points match PR D. The relay tree matches PR D and production main byte for byte. |
+| Artwork and official marks | PASS | The theme uses the existing compass, Marketing Department wordmark and local demo preview. |
+| Search indexing | PASS | HTML noindex directives and robots.txt match PR D. |
+| Demo labels and hooks | PASS | Browser checks cover staff and calendar list jumps below the sticky banner, observed Feedback docking, print labels in six designs, target size, calendar fit and the Original Site keyboard ring. Stable hooks are intact. |
+| Browser data and capture | PASS | The draft, route and role survive theme changes. Original Site capture checks cover Home, Other, Status, Calendar, Activities and About. |
+| Production data | N/A | Production inspection used the public page and read-only GitHub refs. |
+| Real email delivery | N/A | The trial uses the simulated mailbox. |
 
 Totals **13 PASS, 0 FAIL, 2 N/A**.
