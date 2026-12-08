@@ -765,3 +765,14 @@ clear the sticky banner at 390 and 1280 px. Removing root scroll padding
 fails both calendar regressions. All suites passed with the same five phone
 skips and zero new failing names. The security checklist records 13 PASS,
 0 FAIL and 2 N/A. Ready for independent re-review.
+
+## 25. 2026-12-04 (outside-printing quantity clarity)
+
+Opened 2026-12-08 under the MSB-14 brief. This is the BACKLOG entry dated
+2026-12-04 (outside-printing quantity clarity), from the parked line in
+`/workspace/org/marketing/BACKLOG.md` under the 2026-12-04 phase 2 candidates.
+
+Premise check at `8556536`: the deployed parser already reads grouped
+quantities as whole numbers, but the outside form and confirmation never show
+the interpreted amount. The live parser, outside form and receipt modules
+match the base commit byte for byte.
