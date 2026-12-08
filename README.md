@@ -1124,6 +1124,20 @@ Totals **13 PASS, 0 FAIL, 2 N/A**.
 
 Totals **13 PASS, 0 FAIL, 2 N/A**.
 
+## Outside-printing quantity verification
+
+The final run recorded 133 unit, 90 relay, 812 Playwright passes with 5 skips, and 85 Firefox passes.
+Peak initial size is 204,999 bytes in Night Wall Light.
+
+| Design | Initial bytes |
+|---|---:|
+| Night Wall | 203,211 |
+| Night Wall Light | 204,999 |
+| Mission Control | 203,376 |
+| Ribbon Glass | 202,967 |
+| Current (liquid glass) | 203,282 |
+| Original Site | 186,104 |
+
 ## Security checklist for outside-printing quantity clarity
 
 | Item | Result | Reason |
