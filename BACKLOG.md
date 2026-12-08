@@ -776,3 +776,18 @@ Premise check at `8556536`: the deployed parser already reads grouped
 quantities as whole numbers, but the outside form and confirmation never show
 the interpreted amount. The live parser, outside form and receipt modules
 match the base commit byte for byte.
+
+**Local build close-out (2026-12-08).** Outside printing shows the
+interpreted quantity above Send. Review, print confirmations, status and
+staff details share the same copy count display. Grouped inputs display
+as plain digits and half quantities retain the explanation. The final
+Night Wall Light initial size is 204,999 bytes after the parser comment
+trim. All eight mutations failed their named tests and passed on
+restoration. The security checklist records 10 PASS, 0 FAIL and 2 N/A.
+
+Final suites passed with 133 unit tests vs 101 on main, 90 relay tests vs 90,
+812 Playwright passes vs 806 with the same five phone skips, and 85 standalone
+Firefox passes vs 83. No baseline test names were lost and no new names
+failed. All 47 JavaScript files passed syntax checks. The sizes, exact
+mutation commands and comparison are in
+`/workspace/org/marketing/briefs/qty-fix-result.md`. Ready for independent review.

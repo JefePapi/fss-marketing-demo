@@ -15,7 +15,7 @@ test('On hold stays open, closed requester wording wins, mixed states keep prece
 });
 test('Per-size quantities and website answers remain readable',()=>{
  const pairs=detailLines({service:'print',details:{sizes:['A4','A3'],qty:{A4:50,A3:20}}},{});
- assert.deepEqual(pairs,[['Sizes','A4, A3'],['How many','A4: 50, A3: 20']]);
+ assert.deepEqual(pairs,[['Sizes','A4, A3'],['How many copies','A4: 50, A3: 20']]);
  assert.deepEqual(detailLines({service:'web',details:{url:'https://example.com',old:'old',new:'new'}},{}),[['Page address','https://example.com'],['Old text','old'],['New text','new']]);
 });
 test('Reports count last twelve months, lane status, owners, facility and surviving requests',()=>{

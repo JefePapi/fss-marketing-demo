@@ -109,11 +109,15 @@ export const makeId = (counter, now) => `MKT-${String(now.getFullYear()).slice(2
 export const newJob = (service, n, details = {}, due = '') =>
   ({ id: 'j' + n, service, team: svc(service).team, status: 'new', owner: null, due, details });
 
+export const qtyText = qty => qty && typeof qty === 'object'
+  ? Object.entries(qty).map(([s,n]) => `${s}: ${n}` +
+    (n % 1 ? ` (between ${Math.floor(n)} and ${Math.ceil(n)})` : '')).join(', ') : qty;
+
 // Lane answers as label/value pairs for display.
 export function detailLines(job, req) {
   const d = job.details || {}, out = [];
   const add = (l, v) => { if (v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && !v.length)) out.push([l, Array.isArray(v) ? v.join(', ') : String(v)]); };
-  add('Sizes', d.sizes); add('How many', d.qty && typeof d.qty === 'object' ? Object.entries(d.qty).map(([s,n]) => `${s}: ${n}`).join(', ') : d.qty); add('Needed in hand', d.inHand && fmtDate(d.inHand));
+  add('Sizes', d.sizes); add('How many copies', qtyText(d.qty)); add('Needed in hand', d.inHand && fmtDate(d.inHand));
   add('Which', d.kinds); add('Break-even number', d.breakEven); add('Cash asked for', d.cash); add('Items asked for', d.items);
   if (job.service === 'sponsorship') add('Expected attendance', req.event.estAttendance);
   add('Which page', d.page); add('Page address', d.url); add('Old text', d.old); add('New text', d.new); add('Flash section', d.flashSection);

@@ -1,7 +1,7 @@
 // The one request form: four short steps.
 import { h, field, input, textarea, select, chips, facts, page } from '../ui.js';
 import { OUTSIDE, OUTSIDE_SECTION, ORG_MAX_LENGTH, cleanOrganization, isOutside, activities, facility, eventArea, eventFacilityName, SERVICES, svc, TEAMS, SIZES, SOCIAL_KINDS, AF_CONNECT, OLD_FORMS, LEAD_DAYS } from '../config.js';
-import { leadTime, ymd, fmtDM, fmtDate, dateText, timeText, newJob, diffDays, isYmd } from '../model.js';
+import { leadTime, ymd, fmtDM, fmtDate, dateText, timeText, newJob, diffDays, isYmd, qtyText } from '../model.js';
 import { themeStepArt } from '../theme.js';
 import * as store from '../store.js';
 
@@ -136,13 +136,13 @@ export const draftFromEvent = e => ({
   est: e.estAttendance == null ? '' : String(e.estAttendance), joint: e.joint ? 'yes' : 'no', signup: e.signup ? 'yes' : 'no', afConnect: e.afConnect,
 });
 
-// A text control preserves either decimal separator across browsers.
-function parseQuantity(raw) {
+// Keep separators.
+export function parseQuantity(raw) {
   if (typeof raw === 'number') return raw;
-  const value = String(raw ?? '').trim();
+  const value = String(raw ?? '').replace(/\s/g, '');
   if (!value) return undefined;
-  return /^[+-]?\d+(?:[.,]\d{1,3})?$/.test(value)
-    ? Number(value.replace(/[.,](?=\d{3}$)/, '').replace(',', '.')) : NaN;
+  if (/^[1-9]\d{0,2}[.,]\d{3}$/.test(value)) return Number(value.replace(/[.,]/, ''));
+  return /^[+-]?\d+([.,]\d{1,2})?$/.test(value) ? Number(value.replace(',', '.')) : NaN;
 }
 export const validQuantity = value => typeof value === 'number' && value >= 1 && value <= 5000;
 const quantitiesFor = d => d.sizes.map(size => [size, parseQuantity(d.qty[size])]);
@@ -188,7 +188,7 @@ export function printQuestions(draft, prefix, save = () => {}, showErrors = fals
       control.setAttribute('aria-invalid', String(!control.validity.valid));
     };
     const check = value => control.setCustomValidity(value === undefined || validQuantity(value) ? ''
-      : Number.isNaN(value) ? 'Check the number you entered.' : 'Enter a quantity from 1 to 5,000.');
+      : Number.isNaN(value) ? 'Check the number you entered.' : 'Enter a number from 1 to 5000.');
     const control = input(id, 'text', draft.qty[size] ?? '', e => {
       const raw = e.target.value;
       const value = parseQuantity(raw);
@@ -344,7 +344,7 @@ export function requestView(ctx) {
       card(3, 'What you asked for', d.calOnly
         ? h('p', null, 'Just put it on the calendar. No work for Marketing.')
         : h('ul', { class: 'plain' }, d.services.map(id => {
-          const lines = Object.entries({ Sizes: d.sizes.join(', '), 'How many': Object.entries(jobDetails('print', d).qty).map(([s,n]) => s+': '+n).join(', '), 'In hand by': d.inHand && fmtDate(d.inHand) });
+          const lines = Object.entries({ Sizes: d.sizes.join(', '), 'How many copies': qtyText(jobDetails('print', d).qty), 'In hand by': d.inHand && fmtDate(d.inHand) });
           const extra = id === 'print' ? lines.filter(x => x[1]).map(x => x.join(': ')).join(' · ')
             : id === 'social' ? d.kinds.join(', ') : id === 'sponsorship' && d.breakEven ? 'Break-even: ' + d.breakEven : id === 'web' ? d.page : '';
           return h('li', null, h('strong', null, svc(id).short), ` — ${TEAMS[svc(id).team]} team`, extra && h('small', null, extra));
