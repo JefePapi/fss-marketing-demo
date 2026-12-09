@@ -227,6 +227,7 @@ team has finished every part. Choose a facility to narrow the list and the CSV.
 | "Old way" line on the form | `#old-way-line` |
 | Back / Continue / Send | `#btn-back`, `#btn-next` (`data-test="next"`), `#btn-send` (`data-test="send"`) |
 | Confirmation number | `#confirmation-number` |
+| Confirmed print quantity | `[data-test="sent-qty"]` |
 | After sending | `#sent-status`, `#sent-staff` (`data-test="see-as-staff"`), `#sent-another`, `[data-test="sent-team"]` |
 | Status page | `#status-number`, `#status-go`, `[data-test="team-line"]`, `#needs-you`, `#status-message`, `#status-send`, `#not-found` |
 | Requester reply and mock email | `#status-reply-jump`, `#reply-needs-answer`, `[data-test="email-open"]` |
@@ -263,6 +264,7 @@ team has finished every part. Choose a facility to narrow the list and the CSV.
 | Per-size quantities / in hand | `#f-qty-a6 #f-qty-a5 #f-qty-a4 #f-qty-a3 #f-qty-a1`, `#f-inHand` |
 | Home | `#start-other`, `#before-you-send` |
 | Non-event request | `#o-kind-web #o-kind-flash #o-kind-print`, `#o-name #o-email #o-phone #o-title #o-text`, `#o-url #o-old #o-new`, `#o-files #o-send`, `#o-org #o-inHand #o-qty-a4` for print |
+| Outside printing quantity check | `#o-qty-check` (live status above `#o-send`) |
 | Bot trap and refusal (both forms) | `#f-website`, `#send-refused` |
 | Request files | `#f-files #f-files-err #file-limits`, `[data-test="file-item"]` with Remove; other picker errors use `<picker-id>-err` |
 | Download original bytes | `[data-test="attachment"]`, `[data-test="attachment-download"]` |
@@ -1121,3 +1123,36 @@ Totals **13 PASS, 0 FAIL, 2 N/A**.
 | Real email delivery | N/A | The trial uses the simulated mailbox. |
 
 Totals **13 PASS, 0 FAIL, 2 N/A**.
+
+## Outside-printing quantity verification
+
+The final run recorded 133 unit, 90 relay, 812 Playwright passes with 5 skips, and 85 Firefox passes.
+Peak initial size is 204,999 bytes in Night Wall Light.
+
+| Design | Initial bytes |
+|---|---:|
+| Night Wall | 203,211 |
+| Night Wall Light | 204,999 |
+| Mission Control | 203,376 |
+| Ribbon Glass | 202,967 |
+| Current (liquid glass) | 203,282 |
+| Original Site | 186,104 |
+
+## Security checklist for outside-printing quantity clarity
+
+| Item | Result | Reason |
+|---|---|---|
+| Login and permission guards | PASS | Existing requester, staff and caller access checks are preserved. |
+| Dependencies | PASS | Package manifests and lockfile match main. No packages were added. |
+| Dependency audit | PASS | `npm audit --json` reported zero vulnerabilities in the test dependency tree. |
+| Secrets and sample data | PASS | Tests use sample details and reserved example addresses. The diff contains no credentials or real contact information. |
+| Network and CSP | PASS | Quantity checks, storage and rendering run locally. The CSP and feedback relay are byte-identical to main. |
+| Typed text rendering | PASS | Quantity displays use `h()` or `textContent`. Typed quantities are parsed before display and storage. |
+| CSV formula neutralization | PASS | Export tests verify formula neutralization. |
+| File formats and fixed headers | PASS | The CSV, XLS, ICS and saved-work JSON tests pass, including the 16 fixed headers and the calendar export fixtures. |
+| Banner, footer and requester wording | PASS | Existing browser checks pass across designs. Both quantity hooks use requester-facing copy. |
+| Official marks and indexing | PASS | No artwork changed. The noindex tag and robots file match main. |
+| Production data writes | N/A | Production inspection consisted of read-only requests for public static JS. |
+| Source spreadsheet access | N/A | The existing export tests supplied the header checks. |
+
+Counts are 10 PASS, 0 FAIL and 2 N/A.

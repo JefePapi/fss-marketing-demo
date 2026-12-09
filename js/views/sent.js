@@ -1,7 +1,7 @@
 // Confirmation: one number, the teams it went to, and proof it is on the calendar.
 import { h, page, copyText, toast } from '../ui.js';
 import { TEAMS, svc, STORAGE_LIMIT } from '../config.js';
-import { dateText, teamsOf } from '../model.js';
+import { dateText, teamsOf, qtyText } from '../model.js';
 import * as store from '../store.js';
 import { isRequesterEmail } from '../actions.js';
 import { emailOpen } from '../email-open.js';
@@ -21,8 +21,13 @@ export function sentView(ctx) {
     h('div', { class: 'surface stack' },
       h('h2', null, 'Teams handling this request'),
       teams.length
-        ? h('div', { class: 'lanes' }, teams.map(t => h('div', { class: 'card', 'data-test': 'sent-team' },
-          h('h3', null, TEAMS[t]), h('p', null, req.jobs.filter(j => j.team === t).map(j => svc(j.service).short).join(' and ') + '.'))))
+        ? h('div', { class: 'lanes' }, teams.map(t => {
+          const jobs = req.jobs.filter(j => j.team === t);
+          const qty = qtyText(jobs.find(j => j.service === 'print')?.details?.qty);
+          return h('div', { class: 'card', 'data-test': 'sent-team' },
+            h('h3', null, TEAMS[t]), h('p', null, jobs.map(j => svc(j.service).short).join(' and ') + '.'),
+            qty && h('p', {'data-test':'sent-qty'}, 'How many copies: ' + qty));
+        }))
         : h('p', null, 'No team work was asked for. Your event goes straight on the calendar.')),
     h('div',{class:'surface',id:'email-preview'},h('h2',null,'Demo: nothing is sent'),(req.outbox || []).filter(isRequesterEmail).map(x=>h('p',null,'To: '+x.to.join(', ')+' · Cc: '+x.cc.join(', ')+' · Subject: '+x.subject,emailOpen(req,x)))),
     req.kind !== 'other' && h('div', { class: 'surface stack' },

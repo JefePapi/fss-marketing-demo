@@ -765,3 +765,40 @@ clear the sticky banner at 390 and 1280 px. Removing root scroll padding
 fails both calendar regressions. All suites passed with the same five phone
 skips and zero new failing names. The security checklist records 13 PASS,
 0 FAIL and 2 N/A. Ready for independent re-review.
+
+## 25. 2026-12-04 (outside-printing quantity clarity)
+
+Opened 2026-12-08 under the MSB-14 brief. This is the BACKLOG entry dated
+2026-12-04 (outside-printing quantity clarity), from the parked line in
+`/workspace/org/marketing/BACKLOG.md` under the 2026-12-04 phase 2 candidates.
+
+Premise check at `8556536`: the deployed parser already reads grouped
+quantities as whole numbers, but the outside form and confirmation never show
+the interpreted amount. The live parser, outside form and receipt modules
+match the base commit byte for byte.
+
+**Local build close-out (2026-12-08).** Outside printing shows the
+interpreted quantity above Send. Review, print confirmations, status and
+staff details share the same copy count display. Grouped inputs display
+as plain digits and half quantities retain the explanation. All eight
+mutations failed their named tests and passed on restoration. The security checklist records 10 PASS, 0 FAIL and 2 N/A.
+
+The final run recorded 133 unit, 90 relay, 812 Playwright passes with 5 skips, and 85 Firefox passes.
+The measured main baseline was 101 unit, 90 relay, 806 Playwright passes
+with the same five phone skips and 83 Firefox passes. All 47 JavaScript
+files passed syntax checks. No baseline test names were lost and no new
+names failed.
+
+Peak initial size is 204,999 bytes in Night Wall Light.
+
+| Design | Initial bytes |
+|---|---:|
+| Night Wall | 203,211 |
+| Night Wall Light | 204,999 |
+| Mission Control | 203,376 |
+| Ribbon Glass | 202,967 |
+| Current | 203,282 |
+| Original Site | 186,104 |
+
+The exact mutation commands and comparison are in
+`/workspace/org/marketing/briefs/qty-fix-result.md`. Ready for independent review.

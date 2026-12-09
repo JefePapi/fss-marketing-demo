@@ -3,24 +3,30 @@ import { botTrap, jobDetails, printQuestions, validatePrintQuantities } from '..
 import { OUTSIDE, ORG_MAX_LENGTH, cleanOrganization } from '../config.js';
 import { filePicker, filesPending } from '../files.js';
 import { emailOK, received, defaultFlash } from '../actions.js';
-import { newJob } from '../model.js';
+import { newJob, qtyText } from '../model.js';
 import * as store from '../store.js';
 let d = null;
 export function otherView(ctx) {
   if(!d) d={kind:'web',name:'',email:'',phone:'',title:'',text:'',url:'',old:'',new:'',website:'',files:[],org:'',sizes:[],qty:{},inHand:''};
   const errors=h('div',{class:'err',role:'status'}), extra=h('div',{class:'stack'});
+  const qtyCheck = h('p', {id:'o-qty-check', role:'status', hidden:true});
+  const updateQuantity = () => {
+    const qty = d.kind === 'print' && qtyText(jobDetails('print', d).qty);
+    qtyCheck.hidden = !qty;
+    qtyCheck.textContent = qty ? 'How many copies: ' + qty : '';
+  };
   const control = (key, label, area = false) => {
     const id = 'o-' + key;
     const change = e => { d[key] = e.target.value; };
     return field(id, label, area ? textarea(id, d[key], change)
       : input(id, 'text', d[key], change, {maxlength: key === 'org' ? ORG_MAX_LENGTH : null}));
   };
-  const draw=()=> { extra.replaceChildren(...(d.kind==='web' ? [control('url','Page address'),control('old','Old text',true),control('new','New text',true)] : d.kind==='print' ? [...printQuestions(d, 'o'),control('org','Organization, if outside FSS')] : [])); }; draw();
+  const draw=()=> { extra.replaceChildren(...(d.kind==='web' ? [control('url','Page address'),control('old','Old text',true),control('new','New text',true)] : d.kind==='print' ? [...printQuestions(d, 'o', updateQuantity),control('org','Organization, if outside FSS')] : [])); updateQuantity(); }; draw();
   return page(h('form',{class:'surface stack',onsubmit:e=>e.preventDefault()},
     h('h1',null,"Something that isn't an event"),h('p',{class:'note'},'Demo: use made-up details. Nothing leaves this browser.'),
     Object.entries({web:'A change to the website',flash:'A notice for the Flash magazine',print:'Printing or design with no event'}).map(([k,label])=>h('label',{class:'choice'},h('input',{type:'radio',name:'kind',id:'o-kind-'+k,checked:d.kind===k,onchange:()=>{d.kind=k;draw();}}),label)),
     control('name','Your name'),control('email','Your email'),control('phone','Your phone (optional; leave blank in the demo)'),control('title','Title'),control('text','What do you need?',true),extra,
-    filePicker('o-files',d.files),botTrap(d.website,e=>{d.website=e.target.value;}),errors,
+    filePicker('o-files',d.files),botTrap(d.website,e=>{d.website=e.target.value;}),errors,qtyCheck,
     h('button',{id:'o-send',type:'button',class:'btn primary',onclick:async ev=>{
       if(filesPending()) return;
       if(d.website) { errors.replaceChildren(h('p',{id:'send-refused'},'Something went wrong. Please try again.'));return; }

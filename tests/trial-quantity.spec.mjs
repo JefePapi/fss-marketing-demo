@@ -33,12 +33,46 @@ const readQuantity = (page, id) => page.evaluate(({key, id}) =>
 for (const locale of ['en-US', 'de-DE']) {
   test.describe(locale, () => {
     test.use({locale});
+    test('outside quantity check hides empty and invalid entries and stays above Send', async ({page}) => {
+      await openPrinting(page, 'outside');
+      const quantity = page.locator('#o-qty-a4');
+      const check = page.locator('#o-qty-check');
+      const send = page.locator('#o-send');
+      await expect(check).toHaveAttribute('role', 'status');
+      await expect(check).toBeHidden();
+
+      await quantity.fill('2,500');
+      await expect(check).toHaveText('How many copies: A4: 2500');
+      if (page.viewportSize().width === 390) {
+        const line = await check.boundingBox();
+        const button = await send.boundingBox();
+        expect(line.y + line.height).toBeLessThanOrEqual(button.y);
+      }
+
+      await page.locator('#f-sizes-A4').uncheck();
+      await expect(check).toBeHidden();
+      await page.locator('#f-sizes-A4').check();
+      await expect(check).toHaveText('How many copies: A4: 2500');
+      await quantity.clear();
+      await expect(check).toBeHidden();
+
+      await quantity.fill('2.500');
+      await expect(check).toBeVisible();
+      const saved = await page.evaluate(key => localStorage.getItem(key), STORE_KEY);
+      await quantity.fill('0,500');
+      await expect(check).toBeHidden();
+      await send.click();
+      await expect(page.locator('#o-qty-a4-err')).toHaveText('Check the number you entered.');
+      await expect(page).toHaveURL(/#\/other$/);
+      expect(await page.evaluate(key => localStorage.getItem(key), STORE_KEY)).toBe(saved);
+    });
+
     for (const form of ['event', 'caller', 'outside']) {
       test(form + ' printing stores thousands groupings as whole quantities', async ({page}) => {
         const outside = form === 'outside';
         const onward = page.locator(outside ? '#o-send' : '#btn-next');
         const ids = [];
-        const examples = [['1,000', 1000], ['5,000', 5000], ['2,500', 2500], ['2.500', 2500]];
+        const examples = [['1,000', 1000], ['5,000', 5000], ['2,500', 2500], ['2.500', 2500], ...(outside ? [['2 500', 2500]] : [])];
         for (const [typed, expected] of examples) {
           await openPrinting(page, form);
           const quantity = page.getByLabel('How many A4?');
@@ -48,22 +82,33 @@ for (const locale of ['en-US', 'de-DE']) {
             await expect(page.getByText('Check the number you entered.')).toBeVisible();
             await quantity.fill('5,001');
             await onward.press('Enter');
-            await expect(page.getByText('Enter a quantity from 1 to 5,000.')).toBeVisible();
+            await expect(page.getByText('Enter a number from 1 to 5000.')).toBeVisible();
           }
           await quantity.fill(typed);
-          if (!outside) {
+          const copies = 'How many copies: A4: ' + expected;
+          if (outside) {
+            await expect(page.locator('#o-qty-check')).toHaveText(copies);
+          } else {
             expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('mktdemo.draft')).qty.A4)).toBe(expected);
             await page.reload();
             await expect(quantity).toHaveValue(String(expected));
           }
           await onward.press('Enter');
           if (!outside) {
-            await expect(page.locator('#app')).toContainText('How many: A4: ' + expected);
+            await expect(page.locator('#app')).toContainText(copies);
             await page.locator('#btn-send').press('Enter');
           }
           const id = await page.locator('#confirmation-number').innerText();
+          await expect(page.locator('[data-test="sent-team"] [data-test="sent-qty"]')).toHaveText(copies);
+          await expect(page.locator('#app')).not.toContainText(/2[.,]500/);
           expect(await readQuantity(page, id)).toBe(expected);
           ids.push(id);
+          if (outside && expected === 2500) {
+            await page.locator('#sent-status').click();
+            const answers = page.locator('[data-test="part-answers"]');
+            await expect(answers.locator('dt')).toContainText(['How many copies']);
+            await expect(answers.locator('dd')).toContainText(['A4: 2500']);
+          }
         }
 
         await page.goto('./#/try');
@@ -100,17 +145,21 @@ for (const locale of ['en-US', 'de-DE']) {
             await quantity.press('Backspace');
             await quantity.press('Backspace');
           }
-          if (!outside) {
+          const copies = 'How many copies: A4: 2.5 (between 2 and 3)';
+          if (outside) {
+            await expect(page.locator('#o-qty-check')).toHaveText(copies);
+          } else {
             expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('mktdemo.draft')).qty.A4)).toBe(2.5);
             await page.reload();
             await expect(quantity).toHaveValue('2.5');
           }
           await onward.press('Enter');
           if (!outside) {
-            await expect(page.locator('#app')).toContainText('How many: A4: 2.5');
+            await expect(page.locator('#app')).toContainText(copies);
             await page.locator('#btn-send').press('Enter');
           }
           const id = await page.locator('#confirmation-number').innerText();
+          await expect(page.locator('[data-test="sent-qty"]')).toHaveText(copies);
           expect(await readQuantity(page, id)).toBe(2.5);
           ids.push(id);
         }

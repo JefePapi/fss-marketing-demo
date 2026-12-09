@@ -1112,7 +1112,7 @@ test('outside printing shows an invalid quantity and accepts the corrected decim
   const quantity = page.getByLabel('How many A4?');
   await quantity.fill('5001');
   await at(page, 'o-send').click();
-  await expect(at(page, 'o-qty-a4-err')).toHaveText('Enter a quantity from 1 to 5,000.');
+  await expect(at(page, 'o-qty-a4-err')).toHaveText('Enter a number from 1 to 5000.');
   await expect(at(page, 'o-qty-a4-err')).toBeVisible();
   await expect(quantity).toBeFocused();
   await expect(quantity).toHaveAttribute('aria-invalid', 'true');
@@ -1455,9 +1455,10 @@ async function refuseCopy(page, buffer, stored) {
 test('untouched print quantity stays absent after Send', async ({page}) => {
   await openEventPrinting(page);
   await at(page, 'btn-next').press('Enter');
-  await expect(at(page, 'app')).not.toContainText('How many: A4:');
+  await expect(at(page, 'app')).not.toContainText('How many copies: A4:');
   await at(page, 'btn-send').press('Enter');
   const id = await at(page, 'confirmation-number').innerText();
+  await expect(page.locator('[data-test="sent-qty"]')).toHaveCount(0);
   expect((await requestData(page, id)).jobs[0].details).toMatchObject({sizes:['A4'], qty:{}});
   expect((await requestData(page, id)).jobs[0].details.qty).toEqual({});
 });
@@ -1616,7 +1617,7 @@ test('Send rechecks a restored step-four print quantity', async ({page}) => {
   const stored = await storedWork(page);
   await at(page, 'btn-send').press('Enter');
   await expect(at(page, 'step-label')).toHaveText('Step 3 of 4');
-  await expect(at(page, 'f-qty-a4-err')).toHaveText('Enter a quantity from 1 to 5,000.');
+  await expect(at(page, 'f-qty-a4-err')).toHaveText('Enter a number from 1 to 5000.');
   expect(await storedWork(page)).toBe(stored);
 });
 

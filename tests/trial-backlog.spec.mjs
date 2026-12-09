@@ -13,9 +13,10 @@ const run = args => execFileSync(process.execPath, args, {cwd:root, env, encodin
 test('PR #11 README and BACKLOG 24 match current measurements', () => {
   const backlog = readFileSync(new URL('BACKLOG.md', root), 'utf8');
   const readme = readFileSync(new URL('README.md', root), 'utf8');
-  const item = backlog.split(/^## 24\. /m)[1]?.split(/^## /m)[0];
-  const closeOut = item?.split('**PR #11 fix round 2 close-out (2026-12-04).**')[1];
-  expect(closeOut, 'BACKLOG #24 round 2 close-out').toBeDefined();
+  // Keep the original test name for comparison with the PR #11 baseline.
+  const closeOut = backlog.split(/^## \d+\. 2026-12-04 \(outside-printing quantity clarity\)$/m)[1]
+    ?.split(/^## /m)[0]?.split('**Local build close-out (2026-12-08).**')[1];
+  expect(closeOut, 'Outside-printing quantity close-out').toBeDefined();
   const inventory = JSON.parse(run(['node_modules/@playwright/test/cli.js', 'test', '--list', '--reporter=json']));
   const testsByProject = {};
   function count(suite) {
@@ -32,7 +33,7 @@ test('PR #11 README and BACKLOG 24 match current measurements', () => {
   const unit = passCount(['tests/*.test.mjs']);
   const relay = passCount(['--import', './relay/register.mjs', 'relay/worker.test.mjs']);
   const recorded = `The final run recorded ${unit} unit, ${relay} relay, ${passed} Playwright passes with ${skips} skips, and ${testsByProject['firefox-desktop']} Firefox passes.`;
-  expect.soft(closeOut, 'BACKLOG #24 suite counts').toContain(recorded);
+  expect.soft(closeOut, 'Quantity close-out suite counts').toContain(recorded);
   expect.soft(readme, 'README suite counts').toContain(recorded);
 
   const sizes = new Map([...run(['perf/size.mjs']).matchAll(/^(\S+) +([0-9]+) bytes \(theme CSS/gm)]
@@ -44,7 +45,7 @@ test('PR #11 README and BACKLOG 24 match current measurements', () => {
     expect(sizes.get(id)).toBeLessThanOrEqual(205_000);
     const bytes = sizes.get(id).toLocaleString('en-US');
     const readmeLabel = id === 'current' ? 'Current (liquid glass)' : label;
-    expect.soft(closeOut, `BACKLOG #24 ${label} bytes`).toContain(`| ${label} | ${bytes} |`);
+    expect.soft(closeOut, `Quantity close-out ${label} bytes`).toContain(`| ${label} | ${bytes} |`);
     expect.soft(readme, `README ${label} bytes`).toContain(`| ${readmeLabel} | ${bytes} |`);
   }
   const [peakId, peak] = [...sizes].sort((a, b) => b[1] - a[1])[0];
