@@ -600,19 +600,32 @@ test('a refused staff capture leaves text feedback available and loads no editor
   await expect(page.getByText('Sent to the marketing team.')).toBeVisible();
 });
 
-// Drain local assets before teardown. Page routes include deliberately stalled requests.
-test.afterEach(async ({context}) => {
-  await context.unrouteAll({behavior:'wait'});
+const localInFlight = new Set();
+
+test.afterEach(async () => {
+  // Keep interception installed until the context fixture closes. unrouteAll clears
+  // the route list before waiting, so one completion can release another pending route.
+  while (localInFlight.size) await Promise.all([...localInFlight]);
 });
 
 async function routeLocalCheckout(page, baseURL, origin) {
   // Serve this checkout under the test origin without reaching Pages or DNS.
   await page.context().route(url => url.origin === origin, async route => {
-    const {pathname, search} = new URL(route.request().url());
-    const localPath = pathname.replace(/^\/fss-marketing-demo\//, '/');
-    const response = await route.fetch({url:new URL(localPath + search, baseURL).href});
-    await route.fulfill({response});
+    const serving = serveLocal(route, baseURL);
+    localInFlight.add(serving);
+    try {
+      await serving;
+    } finally {
+      localInFlight.delete(serving);
+    }
   });
+}
+
+async function serveLocal(route, baseURL) {
+  const {pathname, search} = new URL(route.request().url());
+  const localPath = pathname.replace(/^\/fss-marketing-demo\//, '/');
+  const response = await route.fetch({url:new URL(localPath + search, baseURL).href});
+  await route.fulfill({response});
 }
 
 for (const [mode, path, editorVisible, switchOff] of [

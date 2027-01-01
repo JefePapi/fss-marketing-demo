@@ -42,18 +42,32 @@ test('Atmosphere is static and big panels avoid backdrop blur', async ({ page })
 });
 
 test('Staff scrolling pauses hover lifts without blocking clicks', async ({ page }, info) => {
-  test.skip(info.project.name !== 'desktop', 'Desktop hover only');
+  const desktop = info.project.name === 'desktop';
   await page.goto('./#/staff?show=all');
   const root = page.locator('html');
   const app = page.locator('#app');
-  await page.mouse.move(640, 700);
-  await page.mouse.wheel(0, 500);
-  await expect.poll(() => app.evaluate(el => ({
-    scrolling: document.documentElement.classList.contains('scrolling'),
-    pointerEvents: getComputedStyle(el).pointerEvents,
-  })), { intervals: [25] }).toEqual({ scrolling: true, pointerEvents: 'auto' });
-  await expect(root).not.toHaveClass(/\bscrolling\b/, { timeout: 1000 });
   const card = page.locator('.qcard').first();
+  // The lazy queue must be rendered and tall enough for the gesture to scroll.
+  await expect(card).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeGreaterThan(500);
+  await expect(root).not.toHaveClass(/\bscrolling\b/);
+  await app.evaluate(el => {
+    const html = document.documentElement;
+    // Sample pointer events while the class is active, before the app's timer clears it.
+    const observer = new MutationObserver(() => {
+      if (!html.classList.contains('scrolling')) return;
+      window.staffScrollStart = { scrolling: true, pointerEvents: getComputedStyle(el).pointerEvents };
+      observer.disconnect();
+    });
+    observer.observe(html, { attributes: true, attributeFilter: ['class'] });
+  });
+  await page.mouse.move(desktop ? 640 : 195, desktop ? 700 : 600);
+  await page.mouse.wheel(0, 500);
+  await expect.poll(() => page.evaluate(() => window.staffScrollStart))
+    .toEqual({ scrolling: true, pointerEvents: 'auto' });
+  expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
+  await expect(root).not.toHaveClass(/\bscrolling\b/, { timeout: 1000 });
+  test.skip(!desktop, 'Desktop hover only');
   await card.scrollIntoViewIfNeeded();
   await expect(root).not.toHaveClass(/\bscrolling\b/, { timeout: 1000 });
   await page.mouse.move(0, 0);
